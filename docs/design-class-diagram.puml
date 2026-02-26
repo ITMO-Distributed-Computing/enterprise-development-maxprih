@@ -1,0 +1,105 @@
+@startuml design-class-diagram
+
+skinparam classAttributeIconSize 0
+skinparam classFontSize 13
+skinparam classAttributeFontSize 11
+skinparam linetype ortho
+
+title Диаграмма классов этапа проектирования
+
+' ===== Entities =====
+
+package "Entities" {
+    class Customer {
+        - id : Long
+        - name : String
+    }
+
+    class Book {
+        - id : Long
+        - title : String
+        - author : String
+        - price : BigDecimal
+    }
+
+    class CartItem {
+        - id : Long
+        - book : Book
+    }
+
+    class Cart {
+        - id : Long
+        - customer : Customer
+        - items : List<CartItem>
+        + getItems() : List<CartItem>
+        + addItem(book : Book) : void
+        + removeItem(bookId : Long) : boolean
+        + containsBook(bookId : Long) : boolean
+        + clear() : void
+        + isEmpty() : boolean
+        + getTotalPrice() : BigDecimal
+    }
+}
+
+' ===== Repositories =====
+
+package "Repositories" {
+    interface BookRepository <<interface>> {
+        + findAll() : List<Book>
+        + findById(id : Long) : Book
+        + findByTitleContaining(keyword : String) : List<Book>
+    }
+
+    interface CartRepository <<interface>> {
+        + getCartByCustomer(customerId : Long) : Cart
+        + save(cart : Cart) : void
+    }
+
+    interface CustomerRepository <<interface>> {
+        + findById(id : Long) : Customer
+        + getCurrentCustomer() : Customer
+    }
+}
+
+' ===== Controllers =====
+
+package "Controllers" {
+    class BookController {
+        - bookRepository : BookRepository
+        + getBooks() : List<Book>
+        + searchBooks(keyword : String) : List<Book>
+    }
+
+    class CartController {
+        - bookRepository : BookRepository
+        - cartRepository : CartRepository
+        - customerRepository : CustomerRepository
+        + getCart() : Cart
+        + addToCart(bookId : Long) : void
+        + removeFromCart(bookId : Long) : void
+        + clearCart() : void
+    }
+}
+
+' ===== UI =====
+
+class UI {
+    - bookController : BookController
+    - cartController : CartController
+}
+
+' ===== Relationships =====
+
+Customer "1" *-- "1" Cart
+Cart "1" *-- "0..*" CartItem
+CartItem "0..*" --> "1" Book
+
+BookController ..> BookRepository : <<use>>
+CartController ..> BookRepository : <<use>>
+CartController ..> CartRepository : <<use>>
+CartController ..> CustomerRepository : <<use>>
+
+UI ..> BookController : <<use>>
+UI ..> CartController : <<use>>
+
+@enduml

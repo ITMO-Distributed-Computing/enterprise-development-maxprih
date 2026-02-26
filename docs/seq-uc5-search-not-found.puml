@@ -1,0 +1,29 @@
+@startuml seq-uc5-search-not-found
+
+title UC5: Поиск книги по названию — альтернатива 3а (ничего не найдено)
+
+actor "Покупатель" as Customer
+boundary ":UI" as UI
+control ":BookController" as BC
+entity ":BookRepository" as BR
+
+Customer -> UI : ввести ключевое слово\nи нажать «Найти»
+activate UI
+
+UI -> BC : searchBooks(keyword)
+activate BC
+
+BC -> BR : findByTitleContaining(keyword)
+activate BR
+BR --> BC : books : List<Book>
+deactivate BR
+
+note right of BC : список пуст
+
+BC --> UI : пустой список
+deactivate BC
+
+UI --> Customer : "По вашему запросу\nничего не найдено"
+deactivate UI
+
+@enduml

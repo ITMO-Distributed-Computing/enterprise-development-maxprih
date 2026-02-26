@@ -1,0 +1,51 @@
+@startuml seq-uc2-add-to-cart-success
+
+title UC2: Добавление книги в корзину — основной сценарий
+
+actor "Покупатель" as Customer
+boundary ":UI" as UI
+control ":CartController" as CC
+entity ":BookRepository" as BR
+entity ":CartRepository" as CR
+entity ":Cart" as Cart
+entity ":CartItem" as CI
+
+Customer -> UI : нажать «В корзину» (bookId)
+activate UI
+
+UI -> CC : addToCart(bookId)
+activate CC
+
+CC -> BR : findById(bookId)
+activate BR
+BR --> CC : book : Book
+deactivate BR
+
+CC -> CR : getCart()
+activate CR
+CR --> CC : cart : Cart
+deactivate CR
+
+CC -> Cart : containsBook(bookId)
+activate Cart
+Cart --> CC : false
+deactivate Cart
+
+CC -> Cart : addItem(book)
+activate Cart
+Cart -> CI : <<create>>(book)
+Cart --> CC
+deactivate Cart
+
+CC -> CR : save(cart)
+activate CR
+CR --> CC
+deactivate CR
+
+CC --> UI : успех
+deactivate CC
+
+UI --> Customer : "Книга добавлена в корзину"
+deactivate UI
+
+@enduml

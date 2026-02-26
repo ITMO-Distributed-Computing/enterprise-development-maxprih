@@ -1,0 +1,36 @@
+@startuml seq-uc4-remove-not-found
+
+title UC4: Удаление книги из корзины — альтернатива 3а (книга не найдена)
+
+actor "Покупатель" as Customer
+boundary ":UI" as UI
+control ":CartController" as CC
+entity ":CartRepository" as CR
+entity ":Cart" as Cart
+
+Customer -> UI : нажать «Удалить» (bookId)
+activate UI
+
+UI -> CC : removeFromCart(bookId)
+activate CC
+
+CC -> CR : getCart()
+activate CR
+CR --> CC : cart : Cart
+deactivate CR
+
+CC -> Cart : removeItem(bookId)
+activate Cart
+note right of Cart : элемент не найден
+Cart --> CC : false
+deactivate Cart
+
+note right of CC : корзина не изменяется
+
+CC --> UI : ошибка
+deactivate CC
+
+UI --> Customer : "Книга отсутствует в корзине"
+deactivate UI
+
+@enduml
