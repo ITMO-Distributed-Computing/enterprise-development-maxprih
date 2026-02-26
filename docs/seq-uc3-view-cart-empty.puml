@@ -1,0 +1,35 @@
+@startuml seq-uc3-view-cart-empty
+
+title UC3: Просмотр корзины — альтернатива 4а (корзина пуста)
+
+actor "Покупатель" as Customer
+boundary ":UI" as UI
+control ":CartController" as CC
+entity ":CartRepository" as CR
+entity ":Cart" as Cart
+
+Customer -> UI : запросить содержимое корзины
+activate UI
+
+UI -> CC : getCart()
+activate CC
+
+CC -> CR : getCart()
+activate CR
+CR --> CC : cart : Cart
+deactivate CR
+
+CC -> Cart : getItems()
+activate Cart
+Cart --> CC : items : List<CartItem>
+deactivate Cart
+
+note right of CC : список пуст
+
+CC --> UI : пустой результат
+deactivate CC
+
+UI --> Customer : "Корзина пуста"
+deactivate UI
+
+@enduml

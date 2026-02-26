@@ -1,0 +1,29 @@
+@startuml seq-uc5-search-found
+
+title UC5: Поиск книги по названию — основной сценарий (книги найдены)
+
+actor "Покупатель" as Customer
+boundary ":UI" as UI
+control ":BookController" as BC
+entity ":BookRepository" as BR
+
+Customer -> UI : ввести ключевое слово\nи нажать «Найти»
+activate UI
+
+UI -> BC : searchBooks(keyword)
+activate BC
+
+BC -> BR : findByTitleContaining(keyword)
+activate BR
+BR --> BC : books : List<Book>
+deactivate BR
+
+note right of BC : список не пуст
+
+BC --> UI : books : List<Book>
+deactivate BC
+
+UI --> Customer : отобразить найденные книги\n(название, автор, цена)
+deactivate UI
+
+@enduml

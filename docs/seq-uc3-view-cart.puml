@@ -1,0 +1,40 @@
+@startuml seq-uc3-view-cart
+
+title UC3: Просмотр корзины — основной сценарий (корзина не пуста)
+
+actor "Покупатель" as Customer
+boundary ":UI" as UI
+control ":CartController" as CC
+entity ":CartRepository" as CR
+entity ":Cart" as Cart
+
+Customer -> UI : запросить содержимое корзины
+activate UI
+
+UI -> CC : getCart()
+activate CC
+
+CC -> CR : getCart()
+activate CR
+CR --> CC : cart : Cart
+deactivate CR
+
+CC -> Cart : getItems()
+activate Cart
+Cart --> CC : items : List<CartItem>
+deactivate Cart
+
+note right of CC : список не пуст
+
+CC -> Cart : getTotalPrice()
+activate Cart
+Cart --> CC : totalPrice : BigDecimal
+deactivate Cart
+
+CC --> UI : items, totalPrice
+deactivate CC
+
+UI --> Customer : отобразить содержимое корзины\nи итоговую стоимость
+deactivate UI
+
+@enduml

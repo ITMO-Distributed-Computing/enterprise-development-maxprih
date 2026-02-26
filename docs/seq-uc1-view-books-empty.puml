@@ -1,0 +1,29 @@
+@startuml seq-uc1-view-books-empty
+
+title UC1: Просмотр списка книг — альтернатива 3а (каталог пуст)
+
+actor "Покупатель" as Customer
+boundary ":UI" as UI
+control ":BookController" as BC
+entity ":BookRepository" as BR
+
+Customer -> UI : запросить каталог книг
+activate UI
+
+UI -> BC : getBooks()
+activate BC
+
+BC -> BR : findAll()
+activate BR
+BR --> BC : books : List<Book>
+deactivate BR
+
+note right of BC : список пуст
+
+BC --> UI : пустой список
+deactivate BC
+
+UI --> Customer : "Каталог книг пуст"
+deactivate UI
+
+@enduml

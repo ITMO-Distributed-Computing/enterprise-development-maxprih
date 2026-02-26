@@ -1,0 +1,41 @@
+@startuml seq-uc2-add-to-cart-duplicate
+
+title UC2: Добавление книги в корзину — альтернатива 4а (книга уже в корзине)
+
+actor "Покупатель" as Customer
+boundary ":UI" as UI
+control ":CartController" as CC
+entity ":BookRepository" as BR
+entity ":CartRepository" as CR
+entity ":Cart" as Cart
+
+Customer -> UI : нажать «В корзину» (bookId)
+activate UI
+
+UI -> CC : addToCart(bookId)
+activate CC
+
+CC -> BR : findById(bookId)
+activate BR
+BR --> CC : book : Book
+deactivate BR
+
+CC -> CR : getCart()
+activate CR
+CR --> CC : cart : Cart
+deactivate CR
+
+CC -> Cart : containsBook(bookId)
+activate Cart
+Cart --> CC : true
+deactivate Cart
+
+note right of CC : книга уже в корзине —\nкорзина не изменяется
+
+CC --> UI : ошибка
+deactivate CC
+
+UI --> Customer : "Книга уже находится в корзине"
+deactivate UI
+
+@enduml

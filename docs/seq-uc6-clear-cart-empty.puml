@@ -1,0 +1,35 @@
+@startuml seq-uc6-clear-cart-empty
+
+title UC6: Очистка корзины — альтернатива 3а (корзина уже пуста)
+
+actor "Покупатель" as Customer
+boundary ":UI" as UI
+control ":CartController" as CC
+entity ":CartRepository" as CR
+entity ":Cart" as Cart
+
+Customer -> UI : нажать «Очистить корзину»
+activate UI
+
+UI -> CC : clearCart()
+activate CC
+
+CC -> CR : getCart()
+activate CR
+CR --> CC : cart : Cart
+deactivate CR
+
+CC -> Cart : isEmpty()
+activate Cart
+Cart --> CC : true
+deactivate Cart
+
+note right of CC : корзина уже пуста —\nничего не изменяется
+
+CC --> UI : ошибка
+deactivate CC
+
+UI --> Customer : "Корзина уже пуста"
+deactivate UI
+
+@enduml

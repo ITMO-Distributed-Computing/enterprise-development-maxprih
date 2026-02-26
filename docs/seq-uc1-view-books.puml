@@ -1,0 +1,29 @@
+@startuml seq-uc1-view-books
+
+title UC1: Просмотр списка книг — основной сценарий
+
+actor "Покупатель" as Customer
+boundary ":UI" as UI
+control ":BookController" as BC
+entity ":BookRepository" as BR
+
+Customer -> UI : запросить каталог книг
+activate UI
+
+UI -> BC : getBooks()
+activate BC
+
+BC -> BR : findAll()
+activate BR
+BR --> BC : books : List<Book>
+deactivate BR
+
+note right of BC : список не пуст
+
+BC --> UI : books : List<Book>
+deactivate BC
+
+UI --> Customer : отобразить список книг\n(название, автор, цена)
+deactivate UI
+
+@enduml
