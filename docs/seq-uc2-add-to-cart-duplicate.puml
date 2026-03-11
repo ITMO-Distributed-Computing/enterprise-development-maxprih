@@ -5,9 +5,10 @@ title UC2: Добавление книги в корзину — альтерн�
 actor "Покупатель" as Customer
 boundary ":UI" as UI
 control ":CartController" as CC
+control ":CartService" as CS
+entity ":CustomerRepository" as CuR
 entity ":BookRepository" as BR
 entity ":CartRepository" as CR
-entity ":Cart" as Cart
 
 Customer -> UI : нажать «В корзину» (bookId)
 activate UI
@@ -15,22 +16,28 @@ activate UI
 UI -> CC : addToCart(bookId)
 activate CC
 
-CC -> BR : findById(bookId)
+CC -> CS : addBookToCart(customerId, bookId)
+activate CS
+
+CS -> CuR : findById(customerId)
+activate CuR
+CuR --> CS : customer : Customer
+deactivate CuR
+
+CS -> BR : findById(bookId)
 activate BR
-BR --> CC : book : Book
+BR --> CS : book : Book
 deactivate BR
 
-CC -> CR : getCart()
+CS -> CR : findByCustomerId(customerId)
 activate CR
-CR --> CC : cart : Cart
+CR --> CS : cart : Cart
 deactivate CR
 
-CC -> Cart : containsBook(bookId)
-activate Cart
-Cart --> CC : true
-deactivate Cart
+note right of CS : книга уже в корзине —\nбросаем BookAlreadyInCartException
 
-note right of CC : книга уже в корзине —\nкорзина не изменяется
+CS --> CC : ошибка
+deactivate CS
 
 CC --> UI : ошибка
 deactivate CC

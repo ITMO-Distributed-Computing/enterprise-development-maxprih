@@ -7,17 +7,15 @@ skinparam linetype ortho
 
 title Модель предметной области
 
-class "Каталог\n(Catalog)" as Catalog {
-}
-
 class "Книга\n(Book)" as Book {
     название : String
     автор : String
-    цена : Double
+    цена : BigDecimal
 }
 
 class "Покупатель\n(Customer)" as Customer {
     имя : String
+    email : String
 }
 
 class "Корзина\n(Cart)" as Cart {
@@ -26,7 +24,6 @@ class "Корзина\n(Cart)" as Cart {
 class "Элемент корзины\n(CartItem)" as CartItem {
 }
 
-Catalog "1" *-- "0..*" Book : содержит >
 Customer "1" *-- "1" Cart : владеет >
 Cart "1" *-- "0..*" CartItem : содержит >
 CartItem "0..*" -- "1" Book : ссылается на >

@@ -5,6 +5,7 @@ title UC1: Просмотр списка книг — основной сцен�
 actor "Покупатель" as Customer
 boundary ":UI" as UI
 control ":BookController" as BC
+control ":BookService" as BS
 entity ":BookRepository" as BR
 
 Customer -> UI : запросить каталог книг
@@ -13,12 +14,18 @@ activate UI
 UI -> BC : getBooks()
 activate BC
 
-BC -> BR : findAll()
+BC -> BS : findAll()
+activate BS
+
+BS -> BR : findAll()
 activate BR
-BR --> BC : books : List<Book>
+BR --> BS : books : List<Book>
 deactivate BR
 
-note right of BC : список не пуст
+note right of BS : список не пуст
+
+BS --> BC : books : List<Book>
+deactivate BS
 
 BC --> UI : books : List<Book>
 deactivate BC
