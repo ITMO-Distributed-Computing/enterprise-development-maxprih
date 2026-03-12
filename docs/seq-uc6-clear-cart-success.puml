@@ -5,8 +5,8 @@ title UC6: Очистка корзины — основной сценарий
 actor "Покупатель" as Customer
 boundary ":UI" as UI
 control ":CartController" as CC
+control ":CartService" as CS
 entity ":CartRepository" as CR
-entity ":Cart" as Cart
 
 Customer -> UI : нажать «Очистить корзину»
 activate UI
@@ -14,26 +14,23 @@ activate UI
 UI -> CC : clearCart()
 activate CC
 
-CC -> CR : getCart()
+CC -> CS : clearCart(customerId)
+activate CS
+
+CS -> CR : findByCustomerId(customerId)
 activate CR
-CR --> CC : cart : Cart
+CR --> CS : cart : Cart
 deactivate CR
 
-CC -> Cart : isEmpty()
-activate Cart
-Cart --> CC : false
-deactivate Cart
+note right of CS : корзина не пуста —\nудаляем все элементы
 
-CC -> Cart : clear()
-activate Cart
-note right of Cart : все элементы удалены
-Cart --> CC
-deactivate Cart
-
-CC -> CR : save(cart)
+CS -> CR : save(cart)
 activate CR
-CR --> CC
+CR --> CS
 deactivate CR
+
+CS --> CC
+deactivate CS
 
 CC --> UI : успех
 deactivate CC

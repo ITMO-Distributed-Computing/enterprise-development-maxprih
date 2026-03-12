@@ -5,8 +5,8 @@ title UC4: Удаление книги из корзины — альтерна�
 actor "Покупатель" as Customer
 boundary ":UI" as UI
 control ":CartController" as CC
+control ":CartService" as CS
 entity ":CartRepository" as CR
-entity ":Cart" as Cart
 
 Customer -> UI : нажать «Удалить» (bookId)
 activate UI
@@ -14,18 +14,18 @@ activate UI
 UI -> CC : removeFromCart(bookId)
 activate CC
 
-CC -> CR : getCart()
+CC -> CS : removeBookFromCart(customerId, bookId)
+activate CS
+
+CS -> CR : findByCustomerId(customerId)
 activate CR
-CR --> CC : cart : Cart
+CR --> CS : cart : Cart
 deactivate CR
 
-CC -> Cart : removeItem(bookId)
-activate Cart
-note right of Cart : элемент не найден
-Cart --> CC : false
-deactivate Cart
+note right of CS : элемент с указанной книгой\nне найден в корзине —\nбросаем BookNotInCartException
 
-note right of CC : корзина не изменяется
+CS --> CC : ошибка
+deactivate CS
 
 CC --> UI : ошибка
 deactivate CC

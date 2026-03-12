@@ -5,8 +5,8 @@ title UC3: Просмотр корзины — альтернатива 4а (к�
 actor "Покупатель" as Customer
 boundary ":UI" as UI
 control ":CartController" as CC
+control ":CartService" as CS
 entity ":CartRepository" as CR
-entity ":Cart" as Cart
 
 Customer -> UI : запросить содержимое корзины
 activate UI
@@ -14,17 +14,18 @@ activate UI
 UI -> CC : getCart()
 activate CC
 
-CC -> CR : getCart()
+CC -> CS : getCart(customerId)
+activate CS
+
+CS -> CR : findByCustomerId(customerId)
 activate CR
-CR --> CC : cart : Cart
+CR --> CS : cart : Cart
 deactivate CR
 
-CC -> Cart : getItems()
-activate Cart
-Cart --> CC : items : List<CartItem>
-deactivate Cart
+note right of CS : список элементов пуст
 
-note right of CC : список пуст
+CS --> CC : cart : Cart (пустая)
+deactivate CS
 
 CC --> UI : пустой результат
 deactivate CC

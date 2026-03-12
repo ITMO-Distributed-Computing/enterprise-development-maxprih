@@ -5,8 +5,8 @@ title UC3: Просмотр корзины — основной сценарий
 actor "Покупатель" as Customer
 boundary ":UI" as UI
 control ":CartController" as CC
+control ":CartService" as CS
 entity ":CartRepository" as CR
-entity ":Cart" as Cart
 
 Customer -> UI : запросить содержимое корзины
 activate UI
@@ -14,24 +14,31 @@ activate UI
 UI -> CC : getCart()
 activate CC
 
-CC -> CR : getCart()
+CC -> CS : getCart(customerId)
+activate CS
+
+CS -> CR : findByCustomerId(customerId)
 activate CR
-CR --> CC : cart : Cart
+CR --> CS : cart : Cart
 deactivate CR
 
-CC -> Cart : getItems()
-activate Cart
-Cart --> CC : items : List<CartItem>
-deactivate Cart
+note right of CS : корзина не пуста
 
-note right of CC : список не пуст
+CS --> CC : cart : Cart
+deactivate CS
 
-CC -> Cart : getTotalPrice()
-activate Cart
-Cart --> CC : totalPrice : BigDecimal
-deactivate Cart
+CC -> CS : getTotalPrice(customerId)
+activate CS
 
-CC --> UI : items, totalPrice
+CS -> CR : findByCustomerId(customerId)
+activate CR
+CR --> CS : cart : Cart
+deactivate CR
+
+CS --> CC : totalPrice : BigDecimal
+deactivate CS
+
+CC --> UI : cart, totalPrice
 deactivate CC
 
 UI --> Customer : отобразить содержимое корзины\nи итоговую стоимость

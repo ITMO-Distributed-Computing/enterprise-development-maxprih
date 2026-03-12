@@ -10,10 +10,9 @@
 
 | Понятие | Обоснование |
 |---------|-------------|
-| **Каталог (Catalog)** | Коллекция доступных книг в магазине — это и есть «список книг» |
 | **Книга (Book)** | Основная сущность — товар магазина, имеет название, автора и цену |
-| **Покупатель (Customer)** | Пользователь системы, просматривающий книги и формирующий корзину |
-| **Корзина (Cart)** | Набор книг, отобранных покупателем |
+| **Покупатель (Customer)** | Пользователь системы, аутентифицированный через внешний провайдер (Keycloak); просматривает книги и формирует корзину |
+| **Корзина (Cart)** | Набор книг, отобранных покупателем для покупки |
 | **Элемент корзины (CartItem)** | Связующее понятие между корзиной и конкретной книгой |
 
 ### 1.2 Диаграмма классов этапа анализа
@@ -21,10 +20,9 @@
 Файл: [`domain-model.puml`](domain-model.puml)
 
 **Отношения:**
-- **Каталог — Книга:** композиция (1 ко многим). Каталог содержит книги;
 - **Покупатель — Корзина:** композиция (1 к 1). У каждого покупателя есть ровно одна корзина.
 - **Корзина — Элемент корзины:** композиция (1 ко многим). Корзина состоит из элементов; при очистке корзины элементы удаляются.
-- **Элемент корзины — Книга:** ассоциация (многие к 1). Каждый элемент корзины ссылается на конкретную книгу из каталога.
+- **Элемент корзины — Книга:** ассоциация (многие к 1). Каждый элемент корзины ссылается на конкретную книгу.
 
 ---
 
@@ -197,27 +195,36 @@
 
 #### Слой сущностей (Entities)
 
-| Класс | Атрибуты | Операции |
-|-------|----------|----------|
-| **Customer** | id : Long, name : String | — |
-| **Book** | id : Long, title : String, author : String, price : BigDecimal | — |
-| **CartItem** | book : Book | — |
-| **Cart** | customer : Customer, items : List\<CartItem\> | getItems(), addItem(book), removeItem(bookId) : boolean, containsBook(bookId) : boolean, clear(), isEmpty() : boolean, getTotalPrice() : BigDecimal |
+| Класс | Атрибуты |
+|-------|----------|
+| **Book** | id : Long, title : String, author : String, price : BigDecimal |
+| **Customer** | id : Long, keycloakId : String, name : String, email : String |
+| **Cart** | id : Long, customer : Customer, items : List\<CartItem\> |
+| **CartItem** | id : Long, cart : Cart, book : Book |
 
 #### Слой репозиториев (Repositories)
 
 | Интерфейс | Операции |
 |-----------|----------|
-| **BookRepository** | findAll() : List\<Book\>, findById(id : Long) : Book, findByTitleContaining(keyword : String) : List\<Book\> |
-| **CartRepository** | getCartByCustomer(customerId : Long) : Cart, save(cart : Cart) : void |
-| **CustomerRepository** | findById(id : Long) : Customer, getCurrentCustomer() : Customer |
+| **BookRepository** | findAll() : List\<Book\>, findById(id) : Optional\<Book\>, findByTitleContainingIgnoreCase(keyword) : List\<Book\> |
+| **CustomerRepository** | findById(id) : Optional\<Customer\>, findByKeycloakId(keycloakId) : Optional\<Customer\>, save(customer) : Customer |
+| **CartRepository** | findByCustomerId(customerId) : Optional\<Cart\>, save(cart) : Cart |
+| **CartItemRepository** | (наследует JpaRepository) |
+
+#### Слой сервисов (Services)
+
+| Класс | Зависимости | Операции |
+|-------|-------------|----------|
+| **BookService** | bookRepository : BookRepository | findAll() : List\<Book\>, findById(id) : Book, searchByTitle(keyword) : List\<Book\> |
+| **CustomerService** | customerRepository : CustomerRepository | findById(id) : Customer, findByKeycloakId(keycloakId) : Customer, createCustomer(keycloakId, name, email) : Customer |
+| **CartService** | cartRepository : CartRepository, bookRepository : BookRepository, customerRepository : CustomerRepository | getCart(customerId) : Cart, addBookToCart(customerId, bookId) : Cart, removeBookFromCart(customerId, bookId) : void, clearCart(customerId) : void, getTotalPrice(customerId) : BigDecimal |
 
 #### Слой контроллеров (Controllers)
 
 | Класс | Зависимости | Операции |
 |-------|-------------|----------|
-| **BookController** | bookRepository : BookRepository | getBooks() : List\<Book\>, searchBooks(keyword : String) : List\<Book\> |
-| **CartController** | bookRepository : BookRepository, cartRepository : CartRepository, customerRepository : CustomerRepository | getCart() : Cart, addToCart(bookId : Long) : void, removeFromCart(bookId : Long) : void, clearCart() : void |
+| **BookController** | bookService : BookService | getBooks() : List\<Book\>, searchBooks(keyword) : List\<Book\> |
+| **CartController** | cartService : CartService | getCart() : Cart, addToCart(bookId) : Cart, removeFromCart(bookId) : void, clearCart() : void |
 
 #### Слой представления (UI)
 
@@ -227,24 +234,27 @@
 
 ### 3.2 Отношения между классами
 
-- **Customer ◆— Cart:** композиция (1 к 1). Покупатель владеет своей корзиной.
-- **Cart ◆— CartItem:** композиция (1 ко многим). Корзина владеет элементами.
+- **Customer ◆— Cart:** композиция (1 к 0..1). Покупатель владеет своей корзиной; корзина создаётся при первом обращении.
+- **Cart ◆— CartItem:** композиция (1 ко многим). Корзина владеет элементами (cascade ALL, orphanRemoval).
 - **CartItem → Book:** ассоциация (многие к 1). Элемент корзины ссылается на книгу.
+- **BookService ⟶ BookRepository:** зависимость.
+- **CustomerService ⟶ CustomerRepository:** зависимость.
+- **CartService ⟶ CartRepository, BookRepository, CustomerRepository:** зависимость.
+- **BookController ⟶ BookService:** зависимость (контроллер делегирует бизнес-логику сервису).
+- **CartController ⟶ CartService:** зависимость (контроллер делегирует бизнес-логику сервису).
 - **UI ⟶ BookController, CartController:** зависимость (UI вызывает методы контроллеров).
-- **BookController ⟶ BookRepository:** зависимость.
-- **CartController ⟶ BookRepository, CartRepository, CustomerRepository:** зависимость.
 
 ## 4. Спецификации поведения системы
 
 ### 4.1 Диаграммы последовательности
 
-Для каждого сценария каждого варианта использования построена **отдельная** диаграмма последовательности (в соответствии с методическими указаниями).
+Для каждого сценария каждого варианта использования построена **отдельная** диаграмма последовательности.
 
 На диаграммах используются стереотипы участников:
 - **actor** — действующее лицо (Покупатель)
 - **boundary** — граничный объект (UI)
-- **control** — контроллер (BookController, CartController)
-- **entity** — сущность / репозиторий (BookRepository, CartRepository, Cart, CartItem)
+- **control** — контроллер / сервис (BookController, CartController, BookService, CartService)
+- **entity** — репозиторий (BookRepository, CartRepository, CustomerRepository)
 
 ---
 
@@ -256,10 +266,12 @@
 |-----|----------|------------|-----------|
 | 1 | Покупатель | UI | запросить каталог книг |
 | 2 | UI | BookController | `getBooks()` |
-| 3 | BookController | BookRepository | `findAll()` |
-| 4 | BookRepository | BookController | `books : List<Book>` (не пуст) |
-| 5 | BookController | UI | `books : List<Book>` |
-| 6 | UI | Покупатель | отобразить список книг |
+| 3 | BookController | BookService | `findAll()` |
+| 4 | BookService | BookRepository | `findAll()` |
+| 5 | BookRepository | BookService | `books : List<Book>` (не пуст) |
+| 6 | BookService | BookController | `books : List<Book>` |
+| 7 | BookController | UI | `books : List<Book>` |
+| 8 | UI | Покупатель | отобразить список книг |
 
 #### 4.1.2 UC1: Просмотр списка книг — альтернатива 3а (каталог пуст)
 
@@ -269,10 +281,12 @@
 |-----|----------|------------|-----------|
 | 1 | Покупатель | UI | запросить каталог книг |
 | 2 | UI | BookController | `getBooks()` |
-| 3 | BookController | BookRepository | `findAll()` |
-| 4 | BookRepository | BookController | `books : List<Book>` (пуст) |
-| 5 | BookController | UI | пустой список |
-| 6 | UI | Покупатель | «Каталог книг пуст» |
+| 3 | BookController | BookService | `findAll()` |
+| 4 | BookService | BookRepository | `findAll()` |
+| 5 | BookRepository | BookService | `books : List<Book>` (пуст) |
+| 6 | BookService | BookController | пустой список |
+| 7 | BookController | UI | пустой список |
+| 8 | UI | Покупатель | «Каталог книг пуст» |
 
 ---
 
@@ -284,17 +298,18 @@
 |-----|----------|------------|-----------|
 | 1 | Покупатель | UI | нажать «В корзину» (bookId) |
 | 2 | UI | CartController | `addToCart(bookId)` |
-| 3 | CartController | BookRepository | `findById(bookId)` |
-| 4 | BookRepository | CartController | `book : Book` |
-| 5 | CartController | CartRepository | `getCart()` |
-| 6 | CartRepository | CartController | `cart : Cart` |
-| 7 | CartController | Cart | `containsBook(bookId)` |
-| 8 | Cart | CartController | `false` |
-| 9 | CartController | Cart | `addItem(book)` |
-| 10 | Cart | CartItem | `<<create>>(book)` |
-| 11 | CartController | CartRepository | `save(cart)` |
-| 12 | CartController | UI | успех |
-| 13 | UI | Покупатель | «Книга добавлена в корзину» |
+| 3 | CartController | CartService | `addBookToCart(customerId, bookId)` |
+| 4 | CartService | CustomerRepository | `findById(customerId)` |
+| 5 | CustomerRepository | CartService | `customer : Customer` |
+| 6 | CartService | BookRepository | `findById(bookId)` |
+| 7 | BookRepository | CartService | `book : Book` |
+| 8 | CartService | CartRepository | `findByCustomerId(customerId)` |
+| 9 | CartRepository | CartService | `cart : Cart` |
+| 10 | CartService | — | книга отсутствует в корзине; создаёт CartItem и добавляет |
+| 11 | CartService | CartRepository | `save(cart)` |
+| 12 | CartService | CartController | `cart : Cart` |
+| 13 | CartController | UI | успех |
+| 14 | UI | Покупатель | «Книга добавлена в корзину» |
 
 #### 4.1.4 UC2: Добавление книги в корзину — альтернатива 4а (книга уже в корзине)
 
@@ -304,14 +319,16 @@
 |-----|----------|------------|-----------|
 | 1 | Покупатель | UI | нажать «В корзину» (bookId) |
 | 2 | UI | CartController | `addToCart(bookId)` |
-| 3 | CartController | BookRepository | `findById(bookId)` |
-| 4 | BookRepository | CartController | `book : Book` |
-| 5 | CartController | CartRepository | `getCart()` |
-| 6 | CartRepository | CartController | `cart : Cart` |
-| 7 | CartController | Cart | `containsBook(bookId)` |
-| 8 | Cart | CartController | `true` |
-| 9 | CartController | UI | ошибка |
-| 10 | UI | Покупатель | «Книга уже находится в корзине» |
+| 3 | CartController | CartService | `addBookToCart(customerId, bookId)` |
+| 4 | CartService | CustomerRepository | `findById(customerId)` |
+| 5 | CustomerRepository | CartService | `customer : Customer` |
+| 6 | CartService | BookRepository | `findById(bookId)` |
+| 7 | BookRepository | CartService | `book : Book` |
+| 8 | CartService | CartRepository | `findByCustomerId(customerId)` |
+| 9 | CartRepository | CartService | `cart : Cart` |
+| 10 | CartService | — | книга уже в корзине → `BookAlreadyInCartException` |
+| 11 | CartController | UI | ошибка |
+| 12 | UI | Покупатель | «Книга уже находится в корзине» |
 
 ---
 
@@ -323,14 +340,15 @@
 |-----|----------|------------|-----------|
 | 1 | Покупатель | UI | запросить содержимое корзины |
 | 2 | UI | CartController | `getCart()` |
-| 3 | CartController | CartRepository | `getCart()` |
-| 4 | CartRepository | CartController | `cart : Cart` |
-| 5 | CartController | Cart | `getItems()` |
-| 6 | Cart | CartController | `items : List<CartItem>` (не пуст) |
-| 7 | CartController | Cart | `getTotalPrice()` |
-| 8 | Cart | CartController | `totalPrice : BigDecimal` |
-| 9 | CartController | UI | items, totalPrice |
-| 10 | UI | Покупатель | содержимое корзины и итоговая стоимость |
+| 3 | CartController | CartService | `getCart(customerId)` |
+| 4 | CartService | CartRepository | `findByCustomerId(customerId)` |
+| 5 | CartRepository | CartService | `cart : Cart` (не пуста) |
+| 6 | CartService | CartController | `cart : Cart` |
+| 7 | CartController | CartService | `getTotalPrice(customerId)` |
+| 8 | CartService | CartRepository | `findByCustomerId(customerId)` |
+| 9 | CartService | CartController | `totalPrice : BigDecimal` |
+| 10 | CartController | UI | cart, totalPrice |
+| 11 | UI | Покупатель | содержимое корзины и итоговая стоимость |
 
 #### 4.1.6 UC3: Просмотр корзины — альтернатива 4а (корзина пуста)
 
@@ -340,10 +358,10 @@
 |-----|----------|------------|-----------|
 | 1 | Покупатель | UI | запросить содержимое корзины |
 | 2 | UI | CartController | `getCart()` |
-| 3 | CartController | CartRepository | `getCart()` |
-| 4 | CartRepository | CartController | `cart : Cart` |
-| 5 | CartController | Cart | `getItems()` |
-| 6 | Cart | CartController | `items : List<CartItem>` (пуст) |
+| 3 | CartController | CartService | `getCart(customerId)` |
+| 4 | CartService | CartRepository | `findByCustomerId(customerId)` |
+| 5 | CartRepository | CartService | `cart : Cart` (пуста) |
+| 6 | CartService | CartController | `cart : Cart` (пустая) |
 | 7 | CartController | UI | пустой результат |
 | 8 | UI | Покупатель | «Корзина пуста» |
 
@@ -357,11 +375,11 @@
 |-----|----------|------------|-----------|
 | 1 | Покупатель | UI | нажать «Удалить» (bookId) |
 | 2 | UI | CartController | `removeFromCart(bookId)` |
-| 3 | CartController | CartRepository | `getCart()` |
-| 4 | CartRepository | CartController | `cart : Cart` |
-| 5 | CartController | Cart | `removeItem(bookId)` |
-| 6 | Cart | CartController | `true` (элемент удалён) |
-| 7 | CartController | CartRepository | `save(cart)` |
+| 3 | CartController | CartService | `removeBookFromCart(customerId, bookId)` |
+| 4 | CartService | CartRepository | `findByCustomerId(customerId)` |
+| 5 | CartRepository | CartService | `cart : Cart` |
+| 6 | CartService | — | элемент найден и удалён |
+| 7 | CartService | CartRepository | `save(cart)` |
 | 8 | CartController | UI | успех |
 | 9 | UI | Покупатель | обновлённое содержимое корзины |
 
@@ -373,10 +391,10 @@
 |-----|----------|------------|-----------|
 | 1 | Покупатель | UI | нажать «Удалить» (bookId) |
 | 2 | UI | CartController | `removeFromCart(bookId)` |
-| 3 | CartController | CartRepository | `getCart()` |
-| 4 | CartRepository | CartController | `cart : Cart` |
-| 5 | CartController | Cart | `removeItem(bookId)` |
-| 6 | Cart | CartController | `false` (не найден) |
+| 3 | CartController | CartService | `removeBookFromCart(customerId, bookId)` |
+| 4 | CartService | CartRepository | `findByCustomerId(customerId)` |
+| 5 | CartRepository | CartService | `cart : Cart` |
+| 6 | CartService | — | элемент не найден → `BookNotInCartException` |
 | 7 | CartController | UI | ошибка |
 | 8 | UI | Покупатель | «Книга отсутствует в корзине» |
 
@@ -390,10 +408,12 @@
 |-----|----------|------------|-----------|
 | 1 | Покупатель | UI | ввести ключевое слово, нажать «Найти» |
 | 2 | UI | BookController | `searchBooks(keyword)` |
-| 3 | BookController | BookRepository | `findByTitleContaining(keyword)` |
-| 4 | BookRepository | BookController | `books : List<Book>` (не пуст) |
-| 5 | BookController | UI | `books : List<Book>` |
-| 6 | UI | Покупатель | отобразить найденные книги |
+| 3 | BookController | BookService | `searchByTitle(keyword)` |
+| 4 | BookService | BookRepository | `findByTitleContainingIgnoreCase(keyword)` |
+| 5 | BookRepository | BookService | `books : List<Book>` (не пуст) |
+| 6 | BookService | BookController | `books : List<Book>` |
+| 7 | BookController | UI | `books : List<Book>` |
+| 8 | UI | Покупатель | отобразить найденные книги |
 
 #### 4.1.10 UC5: Поиск книги по названию — альтернатива 3а (ничего не найдено)
 
@@ -403,10 +423,12 @@
 |-----|----------|------------|-----------|
 | 1 | Покупатель | UI | ввести ключевое слово, нажать «Найти» |
 | 2 | UI | BookController | `searchBooks(keyword)` |
-| 3 | BookController | BookRepository | `findByTitleContaining(keyword)` |
-| 4 | BookRepository | BookController | `books : List<Book>` (пуст) |
-| 5 | BookController | UI | пустой список |
-| 6 | UI | Покупатель | «По вашему запросу ничего не найдено» |
+| 3 | BookController | BookService | `searchByTitle(keyword)` |
+| 4 | BookService | BookRepository | `findByTitleContainingIgnoreCase(keyword)` |
+| 5 | BookRepository | BookService | `books : List<Book>` (пуст) |
+| 6 | BookService | BookController | пустой список |
+| 7 | BookController | UI | пустой список |
+| 8 | UI | Покупатель | «По вашему запросу ничего не найдено» |
 
 ---
 
@@ -418,14 +440,13 @@
 |-----|----------|------------|-----------|
 | 1 | Покупатель | UI | нажать «Очистить корзину» |
 | 2 | UI | CartController | `clearCart()` |
-| 3 | CartController | CartRepository | `getCart()` |
-| 4 | CartRepository | CartController | `cart : Cart` |
-| 5 | CartController | Cart | `isEmpty()` |
-| 6 | Cart | CartController | `false` |
-| 7 | CartController | Cart | `clear()` |
-| 8 | CartController | CartRepository | `save(cart)` |
-| 9 | CartController | UI | успех |
-| 10 | UI | Покупатель | «Корзина очищена» |
+| 3 | CartController | CartService | `clearCart(customerId)` |
+| 4 | CartService | CartRepository | `findByCustomerId(customerId)` |
+| 5 | CartRepository | CartService | `cart : Cart` |
+| 6 | CartService | — | корзина не пуста; удаляет все элементы |
+| 7 | CartService | CartRepository | `save(cart)` |
+| 8 | CartController | UI | успех |
+| 9 | UI | Покупатель | «Корзина очищена» |
 
 #### 4.1.12 UC6: Очистка корзины — альтернатива 3а (корзина уже пуста)
 
@@ -435,9 +456,9 @@
 |-----|----------|------------|-----------|
 | 1 | Покупатель | UI | нажать «Очистить корзину» |
 | 2 | UI | CartController | `clearCart()` |
-| 3 | CartController | CartRepository | `getCart()` |
-| 4 | CartRepository | CartController | `cart : Cart` |
-| 5 | CartController | Cart | `isEmpty()` |
-| 6 | Cart | CartController | `true` |
+| 3 | CartController | CartService | `clearCart(customerId)` |
+| 4 | CartService | CartRepository | `findByCustomerId(customerId)` |
+| 5 | CartRepository | CartService | `cart : Cart` |
+| 6 | CartService | — | корзина уже пуста → `CartEmptyException` |
 | 7 | CartController | UI | ошибка |
 | 8 | UI | Покупатель | «Корзина уже пуста» |
