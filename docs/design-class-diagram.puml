@@ -5,134 +5,220 @@ skinparam classFontSize 13
 skinparam classAttributeFontSize 11
 skinparam linetype ortho
 
-title Диаграмма классов этапа проектирования
+title Диаграмма классов этапа проектирования (микросервисная архитектура)
 
-' ===== Entities =====
+' ===== Book Service =====
 
-package "Entities" {
-    class Customer {
-        - id : Long
-        - keycloakId : String
-        - name : String
-        - email : String
+package "book-service" {
+
+    package "Entities" as BookEntities {
+        class Book {
+            - id : Long
+            - title : String
+            - author : String
+            - price : BigDecimal
+        }
     }
 
-    class Book {
-        - id : Long
-        - title : String
-        - author : String
-        - price : BigDecimal
+    package "Repositories" as BookRepos {
+        interface BookRepository <<interface>> {
+            + findAll() : List<Book>
+            + findById(id : Long) : Optional<Book>
+            + findByTitleContainingIgnoreCase(keyword : String) : List<Book>
+            + findAllById(ids : List<Long>) : List<Book>
+            + save(book : Book) : Book
+            + delete(book : Book) : void
+        }
     }
 
-    class CartItem {
-        - id : Long
-        - cart : Cart
-        - book : Book
+    package "Services" as BookServices {
+        class BookService {
+            - bookRepository : BookRepository
+            + findAll() : List<Book>
+            + findById(id : Long) : Book
+            + searchByTitle(keyword : String) : List<Book>
+            + findByIds(ids : List<Long>) : List<Book>
+            + create(book : Book) : Book
+            + update(id : Long, bookData : Book) : Book
+            + delete(id : Long) : void
+        }
     }
 
-    class Cart {
-        - id : Long
-        - customer : Customer
-        - items : List<CartItem>
+    package "DTOs" as BookDTOs {
+        class BookRequest {
+            - title : String
+            - author : String
+            - price : BigDecimal
+        }
+
+        class BookResponse {
+            - id : Long
+            - title : String
+            - author : String
+            - price : BigDecimal
+        }
+    }
+
+    package "Controllers" as BookControllers {
+        class BookController {
+            - bookService : BookService
+            - assembler : BookModelAssembler
+            + getAllBooks() : CollectionModel
+            + getBook(id : Long) : EntityModel
+            + createBook(request : BookRequest) : ResponseEntity
+            + updateBook(id : Long, request : BookRequest) : EntityModel
+            + deleteBook(id : Long) : void
+            + searchBooks(title : String) : CollectionModel
+            + getBooksByIds(ids : List<Long>) : List<BookResponse>
+        }
+    }
+
+    package "HATEOAS" as BookHATEOAS {
+        class BookModelAssembler {
+            + toModel(book : Book) : EntityModel<BookResponse>
+        }
+    }
+
+    BookService ..> BookRepository : <<use>>
+    BookController ..> BookService : <<use>>
+    BookController ..> BookModelAssembler : <<use>>
+}
+
+' ===== Cart Service =====
+
+package "cart-service" {
+
+    package "Entities" as CartEntities {
+        class Customer {
+            - id : Long
+            - keycloakId : String
+            - name : String
+            - email : String
+        }
+
+        class Cart {
+            - id : Long
+            - customer : Customer
+            - items : List<CartItem>
+        }
+
+        class CartItem {
+            - id : Long
+            - cart : Cart
+            - bookId : Long
+        }
+    }
+
+    package "Repositories" as CartRepos {
+        interface CustomerRepository <<interface>> {
+            + findById(id : Long) : Optional<Customer>
+            + findByKeycloakId(keycloakId : String) : Optional<Customer>
+            + save(customer : Customer) : Customer
+        }
+
+        interface CartRepository <<interface>> {
+            + findByCustomerId(customerId : Long) : Optional<Cart>
+            + save(cart : Cart) : Cart
+        }
+
+        interface CartItemRepository <<interface>> {
+        }
+    }
+
+    package "Services" as CartServices {
+        class CartService {
+            - cartRepository : CartRepository
+            + getOrCreateCart(customer : Customer) : Cart
+            + addBookToCart(customer : Customer, bookId : Long) : Cart
+            + removeBookFromCart(customerId : Long, bookId : Long) : void
+            + clearCart(customerId : Long) : void
+        }
+
+        class CustomerService {
+            - customerRepository : CustomerRepository
+            + findById(id : Long) : Customer
+            + findByKeycloakId(keycloakId : String) : Customer
+            + getOrCreateCustomer(keycloakId, name, email) : Customer
+        }
+    }
+
+    package "Feign Client" as FeignClient {
+        interface BookServiceClient <<interface>> {
+            + getBook(id : Long) : BookDto
+            + getBooksByIds(ids : List<Long>) : List<BookDto>
+        }
+    }
+
+    package "DTOs" as CartDTOs {
+        class BookDto {
+            - id : Long
+            - title : String
+            - author : String
+            - price : BigDecimal
+        }
+
+        class AddToCartRequest {
+            - bookId : Long
+        }
+
+        class CartResponse {
+            - id : Long
+            - items : List<CartItemResponse>
+            - totalPrice : BigDecimal
+        }
+
+        class CartItemResponse {
+            - bookId : Long
+            - bookTitle : String
+            - bookAuthor : String
+            - bookPrice : BigDecimal
+        }
+    }
+
+    package "Controllers" as CartControllers {
+        class CartController {
+            - cartService : CartService
+            - customerService : CustomerService
+            - bookServiceClient : BookServiceClient
+            - cartAssembler : CartModelAssembler
+            + getCart(auth : JwtAuthenticationToken) : EntityModel
+            + addToCart(auth, request : AddToCartRequest) : ResponseEntity
+            + removeFromCart(auth, bookId : Long) : void
+            + clearCart(auth : JwtAuthenticationToken) : void
+        }
+    }
+
+    package "HATEOAS" as CartHATEOAS {
+        class CartModelAssembler {
+            + toModel(cart : CartResponse) : EntityModel<CartResponse>
+        }
+    }
+
+    Customer "1" *-- "0..1" Cart
+    Cart "1" *-- "0..*" CartItem
+
+    CartService ..> CartRepository : <<use>>
+    CustomerService ..> CustomerRepository : <<use>>
+    CartController ..> CartService : <<use>>
+    CartController ..> CustomerService : <<use>>
+    CartController ..> BookServiceClient : <<use>>
+    CartController ..> CartModelAssembler : <<use>>
+}
+
+' ===== Infrastructure =====
+
+package "Infrastructure" {
+    class EurekaServer {
+        + main(args : String[]) : void
+    }
+
+    class ApiGateway {
+        + main(args : String[]) : void
     }
 }
 
-' ===== Repositories =====
+' ===== Cross-service communication =====
 
-package "Repositories" {
-    interface BookRepository <<interface>> {
-        + findAll() : List<Book>
-        + findById(id : Long) : Optional<Book>
-        + findByTitleContainingIgnoreCase(keyword : String) : List<Book>
-    }
-
-    interface CustomerRepository <<interface>> {
-        + findById(id : Long) : Optional<Customer>
-        + findByKeycloakId(keycloakId : String) : Optional<Customer>
-        + save(customer : Customer) : Customer
-    }
-
-    interface CartRepository <<interface>> {
-        + findByCustomerId(customerId : Long) : Optional<Cart>
-        + save(cart : Cart) : Cart
-    }
-
-    interface CartItemRepository <<interface>> {
-    }
-}
-
-' ===== Services =====
-
-package "Services" {
-    class BookService {
-        - bookRepository : BookRepository
-        + findAll() : List<Book>
-        + findById(id : Long) : Book
-        + searchByTitle(keyword : String) : List<Book>
-    }
-
-    class CustomerService {
-        - customerRepository : CustomerRepository
-        + findById(id : Long) : Customer
-        + findByKeycloakId(keycloakId : String) : Customer
-        + createCustomer(keycloakId, name, email) : Customer
-    }
-
-    class CartService {
-        - cartRepository : CartRepository
-        - bookRepository : BookRepository
-        - customerRepository : CustomerRepository
-        + getCart(customerId : Long) : Cart
-        + addBookToCart(customerId : Long, bookId : Long) : Cart
-        + removeBookFromCart(customerId : Long, bookId : Long) : void
-        + clearCart(customerId : Long) : void
-        + getTotalPrice(customerId : Long) : BigDecimal
-    }
-}
-
-' ===== Controllers =====
-
-package "Controllers" {
-    class BookController {
-        - bookService : BookService
-        + getBooks() : List<Book>
-        + searchBooks(keyword : String) : List<Book>
-    }
-
-    class CartController {
-        - cartService : CartService
-        + getCart() : Cart
-        + addToCart(bookId : Long) : Cart
-        + removeFromCart(bookId : Long) : void
-        + clearCart() : void
-    }
-}
-
-' ===== UI =====
-
-class UI {
-    - bookController : BookController
-    - cartController : CartController
-}
-
-' ===== Entity Relationships =====
-
-Customer "1" *-- "0..1" Cart
-Cart "1" *-- "0..*" CartItem
-CartItem "0..*" --> "1" Book
-
-' ===== Dependencies =====
-
-BookService ..> BookRepository : <<use>>
-CustomerService ..> CustomerRepository : <<use>>
-CartService ..> CartRepository : <<use>>
-CartService ..> BookRepository : <<use>>
-CartService ..> CustomerRepository : <<use>>
-
-BookController ..> BookService : <<use>>
-CartController ..> CartService : <<use>>
-
-UI ..> BookController : <<use>>
-UI ..> CartController : <<use>>
+BookServiceClient ..> BookController : <<REST / OpenFeign>>
 
 @enduml

@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/migrations/001-create-customers.sql
+  - include:
+      file: db/changelog/migrations/002-create-carts.sql
+  - include:
+      file: db/changelog/migrations/003-create-cart-items.sql
+  - include:
+      file: db/changelog/migrations/004-insert-sample-data.sql
