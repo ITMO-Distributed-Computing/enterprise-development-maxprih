@@ -2,12 +2,16 @@ package ru.maxprih.bookstore.service;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import ru.maxprih.bookstore.dto.BookEvent;
+import ru.maxprih.bookstore.dto.BookEvent.EventType;
 import ru.maxprih.bookstore.dto.BookRequest;
 import ru.maxprih.bookstore.dto.BookResponse;
 import ru.maxprih.bookstore.exception.BookNotFoundException;
+import ru.maxprih.bookstore.messaging.BookEventPublisher;
 import ru.maxprih.bookstore.model.Book;
 import ru.maxprih.bookstore.repository.BookRepository;
 
@@ -20,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -27,6 +32,9 @@ class BookServiceTest {
 
     @Mock
     private BookRepository bookRepository;
+
+    @Mock
+    private BookEventPublisher eventPublisher;
 
     @InjectMocks
     private BookService bookService;
@@ -43,6 +51,7 @@ class BookServiceTest {
 
         assertThat(result).hasSize(2);
         verify(bookRepository).findAll();
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -97,7 +106,7 @@ class BookServiceTest {
     }
 
     @Test
-    void create_savesAndReturnsBook() {
+    void create_savesAndPublishesCreatedEvent() {
         var request = new BookRequest("New Book", "New Author", BigDecimal.valueOf(300));
         var saved = new Book(1L, "New Book", "New Author", BigDecimal.valueOf(300));
         when(bookRepository.save(any(Book.class))).thenReturn(saved);
@@ -107,10 +116,17 @@ class BookServiceTest {
         assertThat(result.getId()).isEqualTo(1L);
         assertThat(result.getTitle()).isEqualTo("New Book");
         verify(bookRepository).save(any(Book.class));
+
+        var captor = ArgumentCaptor.forClass(BookEvent.class);
+        verify(eventPublisher).publish(captor.capture());
+        BookEvent event = captor.getValue();
+        assertThat(event.id()).isEqualTo(1L);
+        assertThat(event.title()).isEqualTo("New Book");
+        assertThat(event.eventType()).isEqualTo(EventType.CREATED);
     }
 
     @Test
-    void update_updatesAndReturnsBook() {
+    void update_updatesAndPublishesUpdatedEvent() {
         var existing = new Book(1L, "Old Title", "Old Author", BigDecimal.valueOf(100));
         var request = new BookRequest("New Title", "New Author", BigDecimal.valueOf(200));
         when(bookRepository.findById(1L)).thenReturn(Optional.of(existing));
@@ -121,6 +137,12 @@ class BookServiceTest {
         assertThat(result.getTitle()).isEqualTo("New Title");
         assertThat(result.getAuthor()).isEqualTo("New Author");
         assertThat(result.getPrice()).isEqualByComparingTo(BigDecimal.valueOf(200));
+
+        var captor = ArgumentCaptor.forClass(BookEvent.class);
+        verify(eventPublisher).publish(captor.capture());
+        BookEvent event = captor.getValue();
+        assertThat(event.id()).isEqualTo(1L);
+        assertThat(event.eventType()).isEqualTo(EventType.UPDATED);
     }
 
     @Test
@@ -132,13 +154,19 @@ class BookServiceTest {
     }
 
     @Test
-    void delete_deletesBook() {
+    void delete_deletesAndPublishesDeletedEvent() {
         var book = new Book(1L, "Book", "Author", BigDecimal.valueOf(100));
         when(bookRepository.findById(1L)).thenReturn(Optional.of(book));
 
         bookService.delete(1L);
 
         verify(bookRepository).delete(book);
+
+        var captor = ArgumentCaptor.forClass(BookEvent.class);
+        verify(eventPublisher).publish(captor.capture());
+        BookEvent event = captor.getValue();
+        assertThat(event.id()).isEqualTo(1L);
+        assertThat(event.eventType()).isEqualTo(EventType.DELETED);
     }
 
     @Test

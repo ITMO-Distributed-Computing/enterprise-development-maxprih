@@ -2,13 +2,17 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Book Service API",
-    "description": "REST API for managing the book catalog",
+    "description": "REST API для управления каталогом книг. При создании, обновлении и удалении книг сервис публикует события в RabbitMQ (exchange: bookstore.events), которые потребляются cart-service для инвалидации Redis-кэша и удаления книг из корзин.",
     "version": "1.0"
   },
   "servers": [
     {
-      "url": "http://192.168.0.109:8081",
-      "description": "Generated server url"
+      "url": "http://localhost:8081",
+      "description": "Book Service (напрямую)"
+    },
+    {
+      "url": "http://localhost:8080",
+      "description": "API Gateway"
     }
   ],
   "security": [
@@ -17,109 +21,19 @@
     }
   ],
   "paths": {
-    "/api/books/{id}": {
-      "get": {
-        "tags": [
-          "book-controller"
-        ],
-        "operationId": "getBook",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/EntityModelBookResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "book-controller"
-        ],
-        "operationId": "updateBook",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BookRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/EntityModelBookResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "book-controller"
-        ],
-        "operationId": "deleteBook",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          }
-        }
-      }
-    },
     "/api/books": {
       "get": {
         "tags": [
           "book-controller"
         ],
+        "summary": "Получить все книги",
+        "description": "Возвращает полный список книг из каталога. Доступен без аутентификации. Ответ в формате HATEOAS с ссылками на каждую книгу.",
         "operationId": "getAllBooks",
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Список книг успешно получен",
             "content": {
-              "*/*": {
+              "application/hal+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollectionModelEntityModelBookResponse"
                 }
@@ -132,8 +46,100 @@
         "tags": [
           "book-controller"
         ],
+        "summary": "Создать новую книгу",
+        "description": "Создаёт книгу в каталоге. Требуется роль admin. После сохранения публикует событие BookEvent(CREATED) в RabbitMQ.",
         "operationId": "createBook",
         "requestBody": {
+          "description": "Данные новой книги (название, автор, цена)",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Книга успешно создана",
+            "content": {
+              "application/hal+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelBookResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ошибка валидации (пустое название, отрицательная цена и т.д.)"
+          },
+          "401": {
+            "description": "Отсутствует токен аутентификации"
+          },
+          "403": {
+            "description": "Недостаточно прав (требуется роль admin)"
+          }
+        }
+      }
+    },
+    "/api/books/{id}": {
+      "get": {
+        "tags": [
+          "book-controller"
+        ],
+        "summary": "Получить книгу по ID",
+        "description": "Возвращает книгу по идентификатору. Доступен без аутентификации. Ответ содержит HATEOAS-ссылки на саму книгу и на весь каталог.",
+        "operationId": "getBook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Идентификатор книги",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Книга найдена",
+            "content": {
+              "application/hal+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelBookResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Книга с указанным ID не найдена"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "book-controller"
+        ],
+        "summary": "Обновить книгу",
+        "description": "Обновляет данные книги (название, автор, цена). Требуется роль admin. После сохранения публикует событие BookEvent(UPDATED) в RabbitMQ, что приводит к инвалидации Redis-кэша в cart-service.",
+        "operationId": "updateBook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Идентификатор книги",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Обновлённые данные книги",
           "content": {
             "application/json": {
               "schema": {
@@ -145,14 +151,48 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Книга успешно обновлена",
             "content": {
-              "*/*": {
+              "application/hal+json": {
                 "schema": {
                   "$ref": "#/components/schemas/EntityModelBookResponse"
                 }
               }
             }
+          },
+          "400": {
+            "description": "Ошибка валидации"
+          },
+          "404": {
+            "description": "Книга с указанным ID не найдена"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "book-controller"
+        ],
+        "summary": "Удалить книгу",
+        "description": "Удаляет книгу из каталога. Требуется роль admin. После удаления публикует событие BookEvent(DELETED) в RabbitMQ, что приводит к инвалидации Redis-кэша и автоматическому удалению книги из всех корзин в cart-service.",
+        "operationId": "deleteBook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Идентификатор книги",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Книга успешно удалена"
+          },
+          "404": {
+            "description": "Книга с указанным ID не найдена"
           }
         }
       }
@@ -162,11 +202,14 @@
         "tags": [
           "book-controller"
         ],
+        "summary": "Поиск книг по названию",
+        "description": "Выполняет регистронезависимый поиск книг по подстроке в названии. Доступен без аутентификации.",
         "operationId": "searchBooks",
         "parameters": [
           {
             "name": "title",
             "in": "query",
+            "description": "Ключевое слово для поиска в названии",
             "required": true,
             "schema": {
               "type": "string"
@@ -175,9 +218,9 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Результаты поиска (может быть пустым)",
             "content": {
-              "*/*": {
+              "application/hal+json": {
                 "schema": {
                   "$ref": "#/components/schemas/CollectionModelEntityModelBookResponse"
                 }
@@ -192,11 +235,14 @@
         "tags": [
           "book-controller"
         ],
+        "summary": "Получить книги по списку ID",
+        "description": "Возвращает книги по переданному списку идентификаторов. Используется cart-service для обогащения данных корзины информацией о книгах.",
         "operationId": "getBooksByIds",
         "parameters": [
           {
             "name": "ids",
             "in": "query",
+            "description": "Список идентификаторов книг через запятую",
             "required": true,
             "schema": {
               "type": "array",
@@ -209,9 +255,9 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Список найденных книг",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -229,43 +275,53 @@
     "schemas": {
       "BookRequest": {
         "type": "object",
+        "description": "Запрос на создание или обновление книги",
         "properties": {
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "Название книги"
           },
           "author": {
-            "type": "string"
+            "type": "string",
+            "description": "Автор книги"
           },
           "price": {
-            "type": "number"
+            "type": "number",
+            "description": "Цена книги (положительное число)"
           }
         },
         "required": [
+          "title",
           "author",
-          "price",
-          "title"
+          "price"
         ]
       },
       "BookResponse": {
         "type": "object",
+        "description": "Данные книги в ответе",
         "properties": {
           "id": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Идентификатор книги"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "Название книги"
           },
           "author": {
-            "type": "string"
+            "type": "string",
+            "description": "Автор книги"
           },
           "price": {
-            "type": "number"
+            "type": "number",
+            "description": "Цена книги"
           }
         }
       },
       "EntityModelBookResponse": {
         "type": "object",
+        "description": "Книга с HATEOAS-ссылками",
         "properties": {
           "id": {
             "type": "integer",
@@ -287,6 +343,7 @@
       },
       "CollectionModelEntityModelBookResponse": {
         "type": "object",
+        "description": "Коллекция книг с HATEOAS-ссылками",
         "properties": {
           "_embedded": {
             "type": "object",
@@ -343,6 +400,7 @@
     "securitySchemes": {
       "Bearer Authentication": {
         "type": "http",
+        "description": "JWT-токен, полученный от Keycloak (realm: bookstore). GET-запросы к /api/books/** доступны без токена. Для POST/PUT/DELETE требуется роль admin.",
         "scheme": "bearer",
         "bearerFormat": "JWT"
       }

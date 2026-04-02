@@ -18,6 +18,15 @@ spring:
         format_sql: true
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: bookstore
+    password: bookstore
+  data:
+    redis:
+      host: localhost
+      port: 6380
   security:
     oauth2:
       resourceserver:
