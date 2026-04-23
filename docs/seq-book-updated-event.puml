@@ -1,0 +1,68 @@
+@startuml seq-book-updated-event
+
+title Обработка события book.updated — инвалидация кэша Redis
+
+actor "Администратор" as Admin
+boundary ":API Gateway" as GW
+control ":BookController" as BC
+control ":BookService" as BS
+entity ":BookRepository" as BR
+control ":BookEventPublisher" as BEP
+queue ":RabbitMQ" as MQ
+control ":BookEventListener" as BEL
+control ":BookCacheService" as BCS
+database ":Redis" as Redis
+
+Admin -> GW : PUT /api/books/{id}
+activate GW
+
+GW -> BC : updateBook(id, request)
+activate BC
+
+BC -> BS : update(id, request)
+activate BS
+
+BS -> BR : findById(id)
+activate BR
+BR --> BS : book : Book
+deactivate BR
+
+BS -> BR : save(book)
+activate BR
+BR --> BS : saved : Book
+deactivate BR
+
+BS -> BEP : publish(BookEvent(UPDATED))
+activate BEP
+BEP -> MQ : convertAndSend("bookstore.events",\n"book.updated", event)
+deactivate BEP
+
+BS --> BC : saved : Book
+deactivate BS
+
+BC --> GW : 200 OK
+deactivate BC
+
+GW --> Admin : обновлённая книга
+deactivate GW
+
+== Асинхронная обработка события ==
+
+MQ -> BEL : BookEvent(UPDATED)
+activate BEL
+
+BEL -> BCS : evict(bookId)
+activate BCS
+BCS -> Redis : DEL books::bookId
+Redis --> BCS
+deactivate BCS
+
+note right of BEL
+  Следующий запрос корзины
+  получит актуальные данные
+  из book-service (cache miss)
+end note
+
+deactivate BEL
+
+@enduml

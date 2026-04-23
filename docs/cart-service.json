@@ -2,13 +2,17 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cart Service API",
-    "description": "REST API for managing shopping carts",
+    "description": "REST API для управления корзинами покупателей. Сервис кэширует данные о книгах в Redis (TTL 10 мин). При получении события book.updated из RabbitMQ — инвалидирует кэш. При получении события book.deleted — инвалидирует кэш и удаляет книгу из всех корзин.",
     "version": "1.0"
   },
   "servers": [
     {
-      "url": "http://192.168.0.109:8082",
-      "description": "Generated server url"
+      "url": "http://localhost:8082",
+      "description": "Cart Service (напрямую)"
+    },
+    {
+      "url": "http://localhost:8080",
+      "description": "API Gateway"
     }
   ],
   "security": [
@@ -17,13 +21,60 @@
     }
   ],
   "paths": {
+    "/api/cart": {
+      "get": {
+        "tags": [
+          "cart-controller"
+        ],
+        "summary": "Получить корзину текущего пользователя",
+        "description": "Возвращает содержимое корзины авторизованного пользователя. Если корзина или покупатель ещё не существуют — создаются автоматически. Данные о книгах загружаются через BookCacheService (Redis-кэш → Feign-вызов к book-service при cache miss).",
+        "operationId": "getCart",
+        "responses": {
+          "200": {
+            "description": "Корзина успешно получена",
+            "content": {
+              "application/hal+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityModelCartResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Отсутствует токен аутентификации"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "cart-controller"
+        ],
+        "summary": "Очистить корзину",
+        "description": "Удаляет все элементы из корзины текущего пользователя. Возвращает ошибку, если корзина уже пуста или не найдена.",
+        "operationId": "clearCart",
+        "responses": {
+          "204": {
+            "description": "Корзина успешно очищена"
+          },
+          "400": {
+            "description": "Корзина уже пуста"
+          },
+          "404": {
+            "description": "Корзина не найдена"
+          }
+        }
+      }
+    },
     "/api/cart/items": {
       "post": {
         "tags": [
           "cart-controller"
         ],
+        "summary": "Добавить книгу в корзину",
+        "description": "Добавляет книгу в корзину текущего пользователя по её ID. Перед добавлением проверяет существование книги через BookCacheService (Redis-кэш → Feign к book-service). Возвращает ошибку, если книга не найдена или уже есть в корзине.",
         "operationId": "addToCart",
         "requestBody": {
+          "description": "ID книги для добавления в корзину",
           "content": {
             "application/json": {
               "schema": {
@@ -34,46 +85,21 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK",
+          "201": {
+            "description": "Книга успешно добавлена в корзину",
             "content": {
-              "*/*": {
+              "application/hal+json": {
                 "schema": {
                   "$ref": "#/components/schemas/EntityModelCartResponse"
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/cart": {
-      "get": {
-        "tags": [
-          "cart-controller"
-        ],
-        "operationId": "getCart",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/EntityModelCartResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "cart-controller"
-        ],
-        "operationId": "clearCart",
-        "responses": {
-          "204": {
-            "description": "No Content"
+          },
+          "404": {
+            "description": "Книга с указанным ID не найдена в каталоге"
+          },
+          "409": {
+            "description": "Книга уже находится в корзине"
           }
         }
       }
@@ -83,11 +109,14 @@
         "tags": [
           "cart-controller"
         ],
+        "summary": "Удалить книгу из корзины",
+        "description": "Удаляет конкретную книгу из корзины текущего пользователя по ID книги. Возвращает ошибку, если корзина не найдена или книга отсутствует в корзине.",
         "operationId": "removeFromCart",
         "parameters": [
           {
             "name": "bookId",
             "in": "path",
+            "description": "Идентификатор книги для удаления из корзины",
             "required": true,
             "schema": {
               "type": "integer",
@@ -97,7 +126,10 @@
         ],
         "responses": {
           "204": {
-            "description": "No Content"
+            "description": "Книга успешно удалена из корзины"
+          },
+          "404": {
+            "description": "Корзина не найдена или книга отсутствует в корзине"
           }
         }
       }
@@ -107,10 +139,12 @@
     "schemas": {
       "AddToCartRequest": {
         "type": "object",
+        "description": "Запрос на добавление книги в корзину",
         "properties": {
           "bookId": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Идентификатор книги из каталога book-service"
           }
         },
         "required": [
@@ -119,37 +153,46 @@
       },
       "CartItemResponse": {
         "type": "object",
+        "description": "Элемент корзины с данными о книге",
         "properties": {
           "bookId": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Идентификатор книги"
           },
           "bookTitle": {
-            "type": "string"
+            "type": "string",
+            "description": "Название книги (из кэша Redis или book-service)"
           },
           "bookAuthor": {
-            "type": "string"
+            "type": "string",
+            "description": "Автор книги"
           },
           "bookPrice": {
-            "type": "number"
+            "type": "number",
+            "description": "Текущая цена книги"
           }
         }
       },
       "EntityModelCartResponse": {
         "type": "object",
+        "description": "Корзина покупателя с HATEOAS-ссылками",
         "properties": {
           "id": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Идентификатор корзины"
           },
           "items": {
             "type": "array",
+            "description": "Список элементов корзины",
             "items": {
               "$ref": "#/components/schemas/CartItemResponse"
             }
           },
           "totalPrice": {
-            "type": "number"
+            "type": "number",
+            "description": "Итоговая стоимость всех книг в корзине"
           },
           "_links": {
             "$ref": "#/components/schemas/Links"
@@ -195,6 +238,7 @@
     "securitySchemes": {
       "Bearer Authentication": {
         "type": "http",
+        "description": "JWT-токен, полученный от Keycloak (realm: bookstore). Все эндпоинты корзины требуют аутентификации. Пользователь определяется из JWT-claims (sub, preferred_username, email).",
         "scheme": "bearer",
         "bearerFormat": "JWT"
       }

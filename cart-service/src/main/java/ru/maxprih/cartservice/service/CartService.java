@@ -4,7 +4,6 @@ import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import ru.maxprih.cartservice.client.BookServiceClient;
 import ru.maxprih.cartservice.dto.BookDto;
 import ru.maxprih.cartservice.dto.CartItemResponse;
 import ru.maxprih.cartservice.dto.CartResponse;
@@ -17,21 +16,22 @@ import ru.maxprih.cartservice.exception.CartNotFoundException;
 import ru.maxprih.cartservice.model.Cart;
 import ru.maxprih.cartservice.model.CartItem;
 import ru.maxprih.cartservice.model.Customer;
+import ru.maxprih.cartservice.repository.CartItemRepository;
 import ru.maxprih.cartservice.repository.CartRepository;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class CartService {
 
     private final CartRepository cartRepository;
+    private final CartItemRepository cartItemRepository;
     private final CustomerService customerService;
-    private final BookServiceClient bookServiceClient;
+    private final BookCacheService bookCacheService;
 
     @Transactional
     public CartResponse getCart(UserInfo userInfo) {
@@ -90,6 +90,11 @@ public class CartService {
         cartRepository.save(cart);
     }
 
+    @Transactional
+    public void removeBookFromAllCarts(Long bookId) {
+        cartItemRepository.deleteByBookId(bookId);
+    }
+
     private Cart getOrCreateCart(Customer customer) {
         return cartRepository.findByCustomerId(customer.getId())
                 .orElseGet(() -> cartRepository.save(new Cart(customer)));
@@ -97,7 +102,7 @@ public class CartService {
 
     private void validateBookExists(Long bookId) {
         try {
-            bookServiceClient.getBook(bookId);
+            bookCacheService.getBook(bookId);
         } catch (FeignException.NotFound e) {
             throw new BookNotFoundException(bookId);
         }
@@ -125,12 +130,16 @@ public class CartService {
         if (bookIds.isEmpty()) {
             return Map.of();
         }
-        try {
-            return bookServiceClient.getBooksByIds(bookIds).stream()
-                    .collect(Collectors.toMap(BookDto::id, Function.identity()));
-        } catch (FeignException e) {
-            return Map.of();
+        Map<Long, BookDto> result = new HashMap<>();
+        for (Long bookId : bookIds) {
+            try {
+                BookDto book = bookCacheService.getBook(bookId);
+                result.put(book.id(), book);
+            } catch (FeignException e) {
+                // skip unavailable books
+            }
         }
+        return result;
     }
 
     private CartItemResponse toCartItemResponse(CartItem item, Map<Long, BookDto> bookMap) {

@@ -1,0 +1,77 @@
+@startuml seq-book-deleted-event
+
+title Обработка события book.deleted — удаление книги из всех корзин
+
+actor "Администратор" as Admin
+boundary ":API Gateway" as GW
+control ":BookController" as BC
+control ":BookService" as BS
+entity ":BookRepository" as BR
+control ":BookEventPublisher" as BEP
+queue ":RabbitMQ" as MQ
+control ":BookEventListener" as BEL
+control ":BookCacheService" as BCS
+control ":CartService" as CSvc
+entity ":CartItemRepository" as CIR
+database ":Redis" as Redis
+database ":PostgreSQL" as DB
+
+Admin -> GW : DELETE /api/books/{id}
+activate GW
+
+GW -> BC : deleteBook(id)
+activate BC
+
+BC -> BS : delete(id)
+activate BS
+
+BS -> BR : findById(id)
+activate BR
+BR --> BS : book : Book
+deactivate BR
+
+BS -> BR : delete(book)
+activate BR
+BR --> BS
+deactivate BR
+
+BS -> BEP : publish(BookEvent(DELETED))
+activate BEP
+BEP -> MQ : convertAndSend("bookstore.events",\n"book.deleted", event)
+deactivate BEP
+
+BS --> BC
+deactivate BS
+
+BC --> GW : 204 No Content
+deactivate BC
+
+GW --> Admin : книга удалена
+deactivate GW
+
+== Асинхронная обработка события ==
+
+MQ -> BEL : BookEvent(DELETED)
+activate BEL
+
+BEL -> BCS : evict(bookId)
+activate BCS
+BCS -> Redis : DEL books::bookId
+Redis --> BCS
+deactivate BCS
+
+BEL -> CSvc : removeBookFromAllCarts(bookId)
+activate CSvc
+
+CSvc -> CIR : deleteByBookId(bookId)
+activate CIR
+CIR -> DB : DELETE FROM cart_items\nWHERE book_id = ?
+DB --> CIR
+deactivate CIR
+
+CSvc --> BEL
+deactivate CSvc
+
+deactivate BEL
+
+@enduml

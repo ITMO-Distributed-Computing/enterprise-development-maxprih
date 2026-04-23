@@ -1,25 +1,30 @@
 package ru.maxprih.cartservice.service;
 
+import feign.FeignException;
+import feign.Request;
+import feign.RequestTemplate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import ru.maxprih.cartservice.client.BookServiceClient;
 import ru.maxprih.cartservice.dto.BookDto;
 import ru.maxprih.cartservice.dto.CartResponse;
 import ru.maxprih.cartservice.dto.UserInfo;
 import ru.maxprih.cartservice.exception.BookAlreadyInCartException;
+import ru.maxprih.cartservice.exception.BookNotFoundException;
 import ru.maxprih.cartservice.exception.BookNotInCartException;
 import ru.maxprih.cartservice.exception.CartEmptyException;
 import ru.maxprih.cartservice.exception.CartNotFoundException;
 import ru.maxprih.cartservice.model.Cart;
 import ru.maxprih.cartservice.model.CartItem;
 import ru.maxprih.cartservice.model.Customer;
+import ru.maxprih.cartservice.repository.CartItemRepository;
 import ru.maxprih.cartservice.repository.CartRepository;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,10 +41,13 @@ class CartServiceTest {
     private CartRepository cartRepository;
 
     @Mock
+    private CartItemRepository cartItemRepository;
+
+    @Mock
     private CustomerService customerService;
 
     @Mock
-    private BookServiceClient bookServiceClient;
+    private BookCacheService bookCacheService;
 
     @InjectMocks
     private CartService cartService;
@@ -57,18 +65,23 @@ class CartServiceTest {
         return cart;
     }
 
+    private CartItem testCartItem(Long bookId) {
+        var item = new CartItem();
+        item.setId(1L);
+        item.setBookId(bookId);
+        return item;
+    }
+
     @Test
     void getCart_returnsExistingCart() {
         var customer = testCustomer();
-        var item = new CartItem();
-        item.setId(1L);
-        item.setBookId(10L);
+        var item = testCartItem(10L);
         var cart = testCartWithItems(customer, List.of(item));
 
         when(customerService.getOrCreateCustomer("kc-id-1", "Ivan", "ivan@example.com")).thenReturn(customer);
         when(cartRepository.findByCustomerId(1L)).thenReturn(Optional.of(cart));
-        when(bookServiceClient.getBooksByIds(List.of(10L)))
-                .thenReturn(List.of(new BookDto(10L, "Book", "Author", BigDecimal.valueOf(500))));
+        when(bookCacheService.getBook(10L))
+                .thenReturn(new BookDto(10L, "Book", "Author", BigDecimal.valueOf(500)));
 
         CartResponse result = cartService.getCart(userInfo);
 
@@ -101,13 +114,11 @@ class CartServiceTest {
         var customer = testCustomer();
         var cart = testCartWithItems(customer, List.of());
 
-        when(bookServiceClient.getBook(10L))
+        when(bookCacheService.getBook(10L))
                 .thenReturn(new BookDto(10L, "Book", "Author", BigDecimal.valueOf(500)));
         when(customerService.getOrCreateCustomer("kc-id-1", "Ivan", "ivan@example.com")).thenReturn(customer);
         when(cartRepository.findByCustomerId(1L)).thenReturn(Optional.of(cart));
         when(cartRepository.save(any(Cart.class))).thenReturn(cart);
-        when(bookServiceClient.getBooksByIds(List.of(10L)))
-                .thenReturn(List.of(new BookDto(10L, "Book", "Author", BigDecimal.valueOf(500))));
 
         CartResponse result = cartService.addBookToCart(userInfo, 10L);
 
@@ -116,14 +127,22 @@ class CartServiceTest {
     }
 
     @Test
+    void addBookToCart_throwsWhenBookNotFound() {
+        Request request = Request.create(Request.HttpMethod.GET, "/api/books/99",
+                new HashMap<>(), null, new RequestTemplate());
+        when(bookCacheService.getBook(99L)).thenThrow(new FeignException.NotFound("", request, null, null));
+
+        assertThatThrownBy(() -> cartService.addBookToCart(userInfo, 99L))
+                .isInstanceOf(BookNotFoundException.class);
+    }
+
+    @Test
     void addBookToCart_throwsWhenBookAlreadyInCart() {
         var customer = testCustomer();
-        var existingItem = new CartItem();
-        existingItem.setId(1L);
-        existingItem.setBookId(10L);
+        var existingItem = testCartItem(10L);
         var cart = testCartWithItems(customer, List.of(existingItem));
 
-        when(bookServiceClient.getBook(10L))
+        when(bookCacheService.getBook(10L))
                 .thenReturn(new BookDto(10L, "Book", "Author", BigDecimal.valueOf(500)));
         when(customerService.getOrCreateCustomer("kc-id-1", "Ivan", "ivan@example.com")).thenReturn(customer);
         when(cartRepository.findByCustomerId(1L)).thenReturn(Optional.of(cart));
@@ -135,9 +154,7 @@ class CartServiceTest {
     @Test
     void removeBookFromCart_removesSuccessfully() {
         var customer = testCustomer();
-        var item = new CartItem();
-        item.setId(1L);
-        item.setBookId(10L);
+        var item = testCartItem(10L);
         var cart = testCartWithItems(customer, List.of(item));
 
         when(customerService.getOrCreateCustomer("kc-id-1", "Ivan", "ivan@example.com")).thenReturn(customer);
@@ -174,9 +191,7 @@ class CartServiceTest {
     @Test
     void clearCart_clearsSuccessfully() {
         var customer = testCustomer();
-        var item = new CartItem();
-        item.setId(1L);
-        item.setBookId(10L);
+        var item = testCartItem(10L);
         var cart = testCartWithItems(customer, List.of(item));
 
         when(customerService.getOrCreateCustomer("kc-id-1", "Ivan", "ivan@example.com")).thenReturn(customer);
@@ -208,5 +223,12 @@ class CartServiceTest {
 
         assertThatThrownBy(() -> cartService.clearCart(userInfo))
                 .isInstanceOf(CartNotFoundException.class);
+    }
+
+    @Test
+    void removeBookFromAllCarts_deletesItemsByBookId() {
+        cartService.removeBookFromAllCarts(10L);
+
+        verify(cartItemRepository).deleteByBookId(10L);
     }
 }
