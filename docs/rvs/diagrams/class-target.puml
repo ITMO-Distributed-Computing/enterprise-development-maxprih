@@ -1,0 +1,145 @@
+@startuml class-target
+
+skinparam classAttributeIconSize 0
+skinparam classFontSize 12
+skinparam classAttributeFontSize 11
+skinparam shadowing false
+hide empty members
+
+title Диаграмма классов целевой архитектуры
+
+package "api-gateway" {
+    class ApiGatewayApplication
+    class FallbackController {
+        + fallback() : ResponseEntity
+    }
+    ApiGatewayApplication ..> FallbackController
+}
+
+package "book-service" {
+    class BookController {
+        + getAllBooks() : CollectionModel
+        + getBook(id : Long) : EntityModel
+        + searchBooks(title : String) : CollectionModel
+        + createBook(request : BookRequest) : ResponseEntity
+        + updateBook(id : Long, request : BookRequest) : EntityModel
+        + deleteBook(id : Long) : void
+    }
+
+    class BookService {
+        + findAll() : List<Book>
+        + findById(id : Long) : Book
+        + searchByTitle(keyword : String) : List<Book>
+        + create(request : BookRequest) : Book
+        + update(id : Long, request : BookRequest) : Book
+        + delete(id : Long) : void
+    }
+
+    interface BookRepository
+    interface OutboxEventRepository
+
+    class Book {
+        - id : Long
+        - title : String
+        - author : String
+        - price : BigDecimal
+    }
+
+    class OutboxEvent {
+        - id : UUID
+        - eventType : String
+        - payload : String
+        - createdAt : Instant
+        - publishedAt : Instant
+    }
+
+    class OutboxRelay {
+        + publishPending() : void
+    }
+
+    class BookEventPublisher {
+        + publish(event : OutboxEvent) : void
+    }
+
+    class ReplicaRoutingDataSource {
+        # determineCurrentLookupKey() : Object
+    }
+
+    BookController ..> BookService
+    BookService ..> BookRepository
+    BookService ..> OutboxEventRepository
+    BookRepository ..> Book
+    OutboxEventRepository ..> OutboxEvent
+    OutboxRelay ..> OutboxEventRepository
+    OutboxRelay ..> BookEventPublisher
+    BookRepository ..> ReplicaRoutingDataSource
+}
+
+package "cart-service" {
+    class CartController {
+        + getCart(auth) : EntityModel
+        + addToCart(auth, request : AddToCartRequest) : ResponseEntity
+        + removeFromCart(auth, bookId : Long) : void
+        + clearCart(auth) : void
+    }
+
+    class CartService {
+        + getCart(user : UserInfo) : CartResponse
+        + addBookToCart(user : UserInfo, bookId : Long) : CartResponse
+        + removeBookFromCart(user : UserInfo, bookId : Long) : void
+        + clearCart(user : UserInfo) : void
+    }
+
+    interface CartRepository
+
+    class BookCacheService {
+        + getBook(bookId : Long) : BookDto
+        + evict(bookId : Long) : void
+    }
+
+    interface BookServiceClient {
+        + getBook(id : Long) : BookDto
+    }
+
+    class BookServiceClientFallback {
+        + getBook(id : Long) : BookDto
+    }
+
+    class BookEventListener {
+        + handleBookEvent(event : BookEvent) : void
+    }
+
+    class Customer {
+        - id : Long
+        - keycloakId : String
+        - name : String
+        - email : String
+    }
+
+    class Cart {
+        - id : Long
+    }
+
+    class CartItem {
+        - id : Long
+        - bookId : Long
+    }
+
+    CartController ..> CartService
+    CartService ..> CartRepository
+    CartService ..> BookCacheService
+    BookCacheService ..> BookServiceClient
+    BookServiceClientFallback ..|> BookServiceClient
+    BookEventListener ..> CartService
+    BookEventListener ..> BookCacheService
+    CartRepository ..> Cart
+    Customer "1" *-- "0..1" Cart
+    Cart "1" *-- "0..*" CartItem
+}
+
+ApiGatewayApplication ..> BookController : маршрутизация
+ApiGatewayApplication ..> CartController : маршрутизация
+BookServiceClient ..> BookController : данные книги
+BookEventPublisher ..> BookEventListener : событие об изменении книги
+
+@enduml

@@ -1,0 +1,50 @@
+@startuml deployment-current
+
+skinparam defaultFontSize 12
+skinparam shadowing false
+
+title Диаграмма развёртывания исходной архитектуры
+
+node "Клиент" <<device>> as Client
+
+node "Сервер" <<device>> as Server {
+
+    node "api-gateway" as Gw {
+        artifact "api-gateway.jar" as GwJar
+    }
+    node "eureka-server" as Eureka {
+        artifact "eureka-server.jar" as EurekaJar
+    }
+    node "book-service" as Book {
+        artifact "book-service.jar" as BookJar
+    }
+    node "cart-service" as Cart {
+        artifact "cart-service.jar" as CartJar
+    }
+
+    node "Docker Compose" <<executionEnvironment>> as Compose {
+        node "PostgreSQL" as Pg {
+            database "bookstore_books" as DbBooks
+            database "bookstore_carts" as DbCarts
+        }
+        node "RabbitMQ" as Mq
+        node "Redis" as Redis
+        node "Keycloak" as Kc
+    }
+}
+
+Client --> Gw
+Client --> Kc
+Gw --> Book
+Gw --> Cart
+Cart --> Book
+Gw ..> Eureka
+Book ..> Eureka
+Cart ..> Eureka
+Book --> DbBooks
+Cart --> DbCarts
+Book --> Mq
+Mq --> Cart
+Cart --> Redis
+
+@enduml
