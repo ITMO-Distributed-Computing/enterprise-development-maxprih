@@ -3,13 +3,13 @@
 skinparam defaultFontSize 12
 skinparam shadowing false
 
-title Диаграмма развёртывания целевой архитектуры
+title Диаграмма целевой архитектуры
 
-node "Клиент" <<device>> as Client
+node "Клиент" as Client
 
-node "Kubernetes-кластер (3 узла)" <<executionEnvironment>> as Cluster {
+node "Kubernetes-кластер (3 узла)"  as Cluster {
 
-    node "Nginx ×2" as Nginx
+    node "Nginx" as Nginx
 
     node "api-gateway ×2" as Gw {
         artifact "api-gateway.jar" as GwJar

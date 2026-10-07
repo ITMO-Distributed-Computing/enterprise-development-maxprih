@@ -3,11 +3,11 @@
 skinparam defaultFontSize 12
 skinparam shadowing false
 
-title Диаграмма развёртывания исходной архитектуры
+title Диаграмма исходной архитектуры
 
-node "Клиент" <<device>> as Client
+node "Клиент" as Client
 
-node "Сервер" <<device>> as Server {
+node "Сервер" as Server {
 
     node "api-gateway" as Gw {
         artifact "api-gateway.jar" as GwJar
@@ -22,7 +22,7 @@ node "Сервер" <<device>> as Server {
         artifact "cart-service.jar" as CartJar
     }
 
-    node "Docker Compose" <<executionEnvironment>> as Compose {
+    node "Docker Compose" as Compose {
         node "PostgreSQL" as Pg {
             database "bookstore_books" as DbBooks
             database "bookstore_carts" as DbCarts
