@@ -1,0 +1,56 @@
+@startuml deployment-target
+
+skinparam defaultFontSize 12
+skinparam shadowing false
+
+title Диаграмма целевой архитектуры
+
+node "Клиент" as Client
+
+node "Kubernetes-кластер (3 узла)"  as Cluster {
+
+    node "Nginx" as Nginx
+
+    node "api-gateway ×2" as Gw {
+        artifact "api-gateway.jar" as GwJar
+    }
+    node "book-service ×2" as Book {
+        artifact "book-service.jar" as BookJar
+    }
+    node "cart-service ×2" as Cart {
+        artifact "cart-service.jar" as CartJar
+    }
+
+    rectangle "PostgreSQL + Patroni" as Pg {
+        database "primary" as PgPrimary
+        database "реплика 1" as PgReplica1
+        database "реплика 2" as PgReplica2
+    }
+
+    node "RabbitMQ ×3" as Mq
+    node "Redis" as Redis
+    node "Keycloak" as Kc
+    node "Prometheus + Grafana" as Mon
+}
+
+Client --> Nginx
+Nginx --> Gw
+Nginx --> Kc
+Gw --> Book
+Gw --> Cart
+Cart --> Book
+Book --> PgPrimary
+Book --> PgReplica1 : чтение
+Book --> PgReplica2 : чтение
+Cart --> PgPrimary
+Kc --> PgPrimary
+PgPrimary --> PgReplica1 : репликация
+PgPrimary --> PgReplica2 : репликация
+Book --> Mq
+Mq --> Cart
+Cart --> Redis
+Mon ..> Gw
+Mon ..> Book
+Mon ..> Cart
+
+@enduml
