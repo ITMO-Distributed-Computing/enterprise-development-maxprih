@@ -17,6 +17,7 @@ public class RabbitMQConfig {
     public static final String QUEUE_NAME = "cart.book.events";
     public static final String DLQ_NAME = "cart.book.events.dlq";
     public static final String ROUTING_KEY = "book.#";
+    public static final int DELIVERY_LIMIT = 3;
 
     @Bean
     public TopicExchange bookstoreExchange() {
@@ -25,14 +26,17 @@ public class RabbitMQConfig {
 
     @Bean
     public Queue deadLetterQueue() {
-        return QueueBuilder.durable(DLQ_NAME).build();
+        return QueueBuilder.durable(DLQ_NAME).quorum().withArgument("x-quorum-initial-group-size", 3).build();
     }
 
     @Bean
     public Queue bookEventsQueue() {
         return QueueBuilder.durable(QUEUE_NAME)
-                .withArgument("x-dead-letter-exchange", "")
-                .withArgument("x-dead-letter-routing-key", DLQ_NAME)
+                .quorum()
+                .withArgument("x-quorum-initial-group-size", 3)
+                .deadLetterExchange("")
+                .deadLetterRoutingKey(DLQ_NAME)
+                .deliveryLimit(DELIVERY_LIMIT)
                 .build();
     }
 

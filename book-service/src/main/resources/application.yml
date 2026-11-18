@@ -1,37 +1,65 @@
 server:
   port: 8081
+  shutdown: graceful
+  forward-headers-strategy: framework
 
 spring:
   application:
     name: book-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
   datasource:
-    url: jdbc:postgresql://localhost:5455/bookstore_books
-    username: bookstore
-    password: bookstore
-    driver-class-name: org.postgresql.Driver
+    primary:
+      url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5455}/bookstore_books?sslmode=disable
+      username: ${DB_USER:bookstore}
+      password: ${DB_PASSWORD:bookstore}
+      driver-class-name: org.postgresql.Driver
+    replica:
+      url: jdbc:postgresql://${DB_REPLICA_HOST:${DB_HOST:localhost}}:${DB_REPLICA_PORT:${DB_PORT:5455}}/bookstore_books?sslmode=disable
+      username: ${DB_USER:bookstore}
+      password: ${DB_PASSWORD:bookstore}
+      driver-class-name: org.postgresql.Driver
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: validate
-    show-sql: true
-    properties:
-      hibernate:
-        format_sql: true
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
   rabbitmq:
-    host: localhost
-    port: 5672
-    username: bookstore
-    password: bookstore
+    host: ${RABBIT_HOST:localhost}
+    port: ${RABBIT_PORT:5672}
+    username: ${RABBIT_USER:bookstore}
+    password: ${RABBIT_PASSWORD:bookstore}
+    connection-timeout: 5s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
   security:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: http://localhost:8180/realms/bookstore
+          issuer-uri: ${JWT_ISSUER_URI:http://localhost:8180/realms/bookstore}
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8180/realms/bookstore/protocol/openid-connect/certs}
 
-eureka:
-  client:
-    service-url:
-      defaultZone: http://localhost:8761/eureka
-  instance:
-    prefer-ip-address: true
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        readiness:
+          exclude: rabbit
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+outbox:
+  relay:
+    delay-ms: 1000
+    batch-size: 50

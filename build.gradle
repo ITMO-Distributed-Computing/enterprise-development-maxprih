@@ -33,4 +33,13 @@ subprojects {
     tasks.named('test') {
         useJUnitPlatform()
     }
+
+    plugins.withId('org.springframework.boot') {
+        tasks.named('bootJar') {
+            archiveClassifier = ''
+        }
+        tasks.named('jar') {
+            enabled = false
+        }
+    }
 }

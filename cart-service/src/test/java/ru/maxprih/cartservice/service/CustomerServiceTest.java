@@ -13,7 +13,6 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -70,24 +69,37 @@ class CustomerServiceTest {
     @Test
     void getOrCreateCustomer_returnsExistingCustomer() {
         var existing = new Customer(1L, "kc-id-1", "Ivan", "ivan@example.com");
+        when(customerRepository.insertIfAbsent("kc-id-1", "Ivan", "ivan@example.com")).thenReturn(0);
         when(customerRepository.findByKeycloakId("kc-id-1")).thenReturn(Optional.of(existing));
 
         Customer result = customerService.getOrCreateCustomer("kc-id-1", "Ivan", "ivan@example.com");
 
         assertThat(result.getId()).isEqualTo(1L);
-        verify(customerRepository, never()).save(any());
+        verify(customerRepository, never()).save(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
     void getOrCreateCustomer_createsNewCustomer() {
         var saved = new Customer(1L, "kc-new", "New User", "new@example.com");
-        when(customerRepository.findByKeycloakId("kc-new")).thenReturn(Optional.empty());
-        when(customerRepository.save(any(Customer.class))).thenReturn(saved);
+        when(customerRepository.insertIfAbsent("kc-new", "New User", "new@example.com")).thenReturn(1);
+        when(customerRepository.findByKeycloakId("kc-new")).thenReturn(Optional.of(saved));
 
         Customer result = customerService.getOrCreateCustomer("kc-new", "New User", "new@example.com");
 
         assertThat(result.getId()).isEqualTo(1L);
         assertThat(result.getKeycloakId()).isEqualTo("kc-new");
-        verify(customerRepository).save(any(Customer.class));
+        verify(customerRepository).insertIfAbsent("kc-new", "New User", "new@example.com");
+    }
+
+    @Test
+    void getOrCreateCustomer_fillsMissingNameAndEmail() {
+        var saved = new Customer(1L, "kc-new", "User", "kc-new@bookstore.local");
+        when(customerRepository.insertIfAbsent("kc-new", "User", "kc-new@bookstore.local")).thenReturn(1);
+        when(customerRepository.findByKeycloakId("kc-new")).thenReturn(Optional.of(saved));
+
+        Customer result = customerService.getOrCreateCustomer("kc-new", null, null);
+
+        assertThat(result.getName()).isEqualTo("User");
+        assertThat(result.getEmail()).isEqualTo("kc-new@bookstore.local");
     }
 }

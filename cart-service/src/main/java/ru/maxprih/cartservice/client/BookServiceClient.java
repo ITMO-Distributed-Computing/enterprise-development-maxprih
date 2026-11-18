@@ -8,7 +8,13 @@ import ru.maxprih.cartservice.dto.BookDto;
 
 import java.util.List;
 
-@FeignClient(name = "book-service", path = "/api/books")
+@FeignClient(
+        name = "book-service",
+        url = "${book-service.url}",
+        path = "/api/books",
+        dismiss404 = true,
+        fallback = BookServiceClientFallback.class
+)
 public interface BookServiceClient {
 
     @GetMapping("/{id}")

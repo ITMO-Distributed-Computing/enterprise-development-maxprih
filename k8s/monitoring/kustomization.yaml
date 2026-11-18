@@ -1,0 +1,16 @@
+namespace: bookstore
+resources:
+  - monitoring.yaml
+configMapGenerator:
+  - name: prometheus-config
+    files:
+      - prometheus.yml
+  - name: grafana-datasource
+    files:
+      - datasource.yaml
+  - name: grafana-dashboards-provider
+    files:
+      - dashboard-provider.yaml
+  - name: grafana-dashboard
+    files:
+      - dashboard.json

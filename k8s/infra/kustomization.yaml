@@ -1,0 +1,12 @@
+namespace: bookstore
+resources:
+  - namespace.yaml
+  - secrets.yaml
+  - postgres.yaml
+  - rabbitmq.yaml
+  - redis.yaml
+  - keycloak.yaml
+configMapGenerator:
+  - name: keycloak-realm
+    files:
+      - realm-export.json=keycloak/realm-export.json

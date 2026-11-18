@@ -1,0 +1,6 @@
+namespace: bookstore
+resources:
+  - api-gateway.yaml
+  - book-service.yaml
+  - cart-service.yaml
+  - nginx.yaml

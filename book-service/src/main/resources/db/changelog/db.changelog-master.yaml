@@ -3,3 +3,5 @@ databaseChangeLog:
       file: db/changelog/migrations/001-create-books.sql
   - include:
       file: db/changelog/migrations/002-insert-sample-data.sql
+  - include:
+      file: db/changelog/migrations/003-create-outbox-events.sql

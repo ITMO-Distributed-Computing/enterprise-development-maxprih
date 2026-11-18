@@ -26,13 +26,10 @@ public class CustomerService {
 
     @Transactional
     public Customer getOrCreateCustomer(String keycloakId, String name, String email) {
+        String resolvedName = name != null ? name : "User";
+        String resolvedEmail = email != null ? email : keycloakId + "@bookstore.local";
+        customerRepository.insertIfAbsent(keycloakId, resolvedName, resolvedEmail);
         return customerRepository.findByKeycloakId(keycloakId)
-                .orElseGet(() -> {
-                    Customer customer = new Customer();
-                    customer.setKeycloakId(keycloakId);
-                    customer.setName(name != null ? name : "User");
-                    customer.setEmail(email != null ? email : keycloakId + "@bookstore.local");
-                    return customerRepository.save(customer);
-                });
+                .orElseThrow(() -> new CustomerNotFoundException(keycloakId));
     }
 }

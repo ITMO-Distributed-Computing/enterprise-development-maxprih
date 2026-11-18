@@ -1,6 +1,5 @@
 rootProject.name = 'bookstore'
 
-include 'eureka-server'
 include 'api-gateway'
 include 'book-service'
 include 'cart-service'

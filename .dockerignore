@@ -1,0 +1,15 @@
+.git
+.gradle
+.idea
+docs
+k8s
+tests
+**/*.md
+**/build/classes
+**/build/generated
+**/build/tmp
+**/build/resources
+**/build/test-results
+**/build/reports
+**/build/test-results
+**/*.iml

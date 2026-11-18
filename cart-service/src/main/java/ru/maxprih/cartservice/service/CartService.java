@@ -1,6 +1,5 @@
 package ru.maxprih.cartservice.service;
 
-import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,6 +10,7 @@ import ru.maxprih.cartservice.dto.UserInfo;
 import ru.maxprih.cartservice.exception.BookAlreadyInCartException;
 import ru.maxprih.cartservice.exception.BookNotFoundException;
 import ru.maxprih.cartservice.exception.BookNotInCartException;
+import ru.maxprih.cartservice.exception.BookServiceUnavailableException;
 import ru.maxprih.cartservice.exception.CartEmptyException;
 import ru.maxprih.cartservice.exception.CartNotFoundException;
 import ru.maxprih.cartservice.model.Cart;
@@ -20,7 +20,6 @@ import ru.maxprih.cartservice.repository.CartItemRepository;
 import ru.maxprih.cartservice.repository.CartRepository;
 
 import java.math.BigDecimal;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -35,59 +34,42 @@ public class CartService {
 
     @Transactional
     public CartResponse getCart(UserInfo userInfo) {
-        Customer customer = customerService.getOrCreateCustomer(
-                userInfo.keycloakId(), userInfo.name(), userInfo.email());
-        Cart cart = getOrCreateCart(customer);
-        return buildCartResponse(cart);
+        Customer customer = customer(userInfo);
+        return buildCartResponse(getOrCreateCart(customer));
     }
 
     @Transactional
     public CartResponse addBookToCart(UserInfo userInfo, Long bookId) {
         validateBookExists(bookId);
-        Customer customer = customerService.getOrCreateCustomer(
-                userInfo.keycloakId(), userInfo.name(), userInfo.email());
+        Customer customer = customer(userInfo);
         Cart cart = getOrCreateCart(customer);
-
-        boolean alreadyInCart = cart.getItems().stream()
-                .anyMatch(item -> item.getBookId().equals(bookId));
-        if (alreadyInCart) {
+        int inserted = cartItemRepository.insertIfAbsent(cart.getId(), bookId);
+        if (inserted == 0) {
             throw new BookAlreadyInCartException(bookId);
         }
-
-        cart.getItems().add(new CartItem(cart, bookId));
-        cartRepository.save(cart);
-        return buildCartResponse(cart);
+        return buildCartResponse(reload(cart.getId()));
     }
 
     @Transactional
     public void removeBookFromCart(UserInfo userInfo, Long bookId) {
-        Customer customer = customerService.getOrCreateCustomer(
-                userInfo.keycloakId(), userInfo.name(), userInfo.email());
+        Customer customer = customer(userInfo);
         Cart cart = cartRepository.findByCustomerId(customer.getId())
                 .orElseThrow(() -> new CartNotFoundException(customer.getId()));
-
-        CartItem itemToRemove = cart.getItems().stream()
-                .filter(item -> item.getBookId().equals(bookId))
-                .findFirst()
-                .orElseThrow(() -> new BookNotInCartException(bookId));
-
-        cart.getItems().remove(itemToRemove);
-        cartRepository.save(cart);
+        int deleted = cartItemRepository.deleteByCartIdAndBookId(cart.getId(), bookId);
+        if (deleted == 0) {
+            throw new BookNotInCartException(bookId);
+        }
     }
 
     @Transactional
     public void clearCart(UserInfo userInfo) {
-        Customer customer = customerService.getOrCreateCustomer(
-                userInfo.keycloakId(), userInfo.name(), userInfo.email());
+        Customer customer = customer(userInfo);
         Cart cart = cartRepository.findByCustomerId(customer.getId())
                 .orElseThrow(() -> new CartNotFoundException(customer.getId()));
-
-        if (cart.getItems().isEmpty()) {
+        int deleted = cartItemRepository.deleteAllByCartId(cart.getId());
+        if (deleted == 0) {
             throw new CartEmptyException(customer.getId());
         }
-
-        cart.getItems().clear();
-        cartRepository.save(cart);
     }
 
     @Transactional
@@ -95,16 +77,29 @@ public class CartService {
         cartItemRepository.deleteByBookId(bookId);
     }
 
+    private Customer customer(UserInfo userInfo) {
+        return customerService.getOrCreateCustomer(
+                userInfo.keycloakId(), userInfo.name(), userInfo.email());
+    }
+
     private Cart getOrCreateCart(Customer customer) {
+        cartRepository.insertIfAbsent(customer.getId());
         return cartRepository.findByCustomerId(customer.getId())
-                .orElseGet(() -> cartRepository.save(new Cart(customer)));
+                .orElseThrow(() -> new CartNotFoundException(customer.getId()));
+    }
+
+    private Cart reload(Long cartId) {
+        return cartRepository.findWithItemsById(cartId)
+                .orElseThrow(() -> new CartNotFoundException(cartId));
     }
 
     private void validateBookExists(Long bookId) {
         try {
             bookCacheService.getBook(bookId);
-        } catch (FeignException.NotFound e) {
-            throw new BookNotFoundException(bookId);
+        } catch (BookNotFoundException | BookServiceUnavailableException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new BookServiceUnavailableException(e);
         }
     }
 
@@ -112,8 +107,7 @@ public class CartService {
         List<Long> bookIds = cart.getItems().stream()
                 .map(CartItem::getBookId)
                 .toList();
-
-        Map<Long, BookDto> bookMap = fetchBookDetails(bookIds);
+        Map<Long, BookDto> bookMap = bookIds.isEmpty() ? Map.of() : bookCacheService.getBooks(bookIds);
 
         List<CartItemResponse> items = cart.getItems().stream()
                 .map(item -> toCartItemResponse(item, bookMap))
@@ -124,22 +118,6 @@ public class CartService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         return new CartResponse(cart.getId(), items, total);
-    }
-
-    private Map<Long, BookDto> fetchBookDetails(List<Long> bookIds) {
-        if (bookIds.isEmpty()) {
-            return Map.of();
-        }
-        Map<Long, BookDto> result = new HashMap<>();
-        for (Long bookId : bookIds) {
-            try {
-                BookDto book = bookCacheService.getBook(bookId);
-                result.put(book.id(), book);
-            } catch (FeignException e) {
-                // skip unavailable books
-            }
-        }
-        return result;
     }
 
     private CartItemResponse toCartItemResponse(CartItem item, Map<Long, BookDto> bookMap) {

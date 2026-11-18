@@ -23,3 +23,7 @@ out/
 
 # Environment
 .env
+
+# Load and fault runs
+tests/results/
+tests/faults/.state

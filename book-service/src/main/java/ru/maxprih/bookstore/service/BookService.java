@@ -1,5 +1,7 @@
 package ru.maxprih.bookstore.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -8,11 +10,14 @@ import ru.maxprih.bookstore.dto.BookEvent.EventType;
 import ru.maxprih.bookstore.dto.BookRequest;
 import ru.maxprih.bookstore.dto.BookResponse;
 import ru.maxprih.bookstore.exception.BookNotFoundException;
-import ru.maxprih.bookstore.messaging.BookEventPublisher;
 import ru.maxprih.bookstore.model.Book;
+import ru.maxprih.bookstore.model.OutboxEvent;
 import ru.maxprih.bookstore.repository.BookRepository;
+import ru.maxprih.bookstore.repository.OutboxEventRepository;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -20,7 +25,8 @@ import java.util.List;
 public class BookService {
 
     private final BookRepository bookRepository;
-    private final BookEventPublisher eventPublisher;
+    private final OutboxEventRepository outboxEventRepository;
+    private final ObjectMapper objectMapper;
 
     public List<Book> findAll() {
         return bookRepository.findAll();
@@ -48,7 +54,7 @@ public class BookService {
         book.setAuthor(request.author());
         book.setPrice(request.price());
         Book saved = bookRepository.save(book);
-        eventPublisher.publish(toEvent(saved, EventType.CREATED));
+        saveOutbox(saved, EventType.CREATED);
         return saved;
     }
 
@@ -59,7 +65,7 @@ public class BookService {
         book.setAuthor(request.author());
         book.setPrice(request.price());
         Book saved = bookRepository.save(book);
-        eventPublisher.publish(toEvent(saved, EventType.UPDATED));
+        saveOutbox(saved, EventType.UPDATED);
         return saved;
     }
 
@@ -67,10 +73,24 @@ public class BookService {
     public void delete(Long id) {
         Book book = findById(id);
         bookRepository.delete(book);
-        eventPublisher.publish(toEvent(book, EventType.DELETED));
+        saveOutbox(book, EventType.DELETED);
     }
 
-    private BookEvent toEvent(Book book, EventType eventType) {
-        return new BookEvent(book.getId(), book.getTitle(), book.getAuthor(), book.getPrice(), eventType);
+    private void saveOutbox(Book book, EventType eventType) {
+        OutboxEvent outboxEvent = new OutboxEvent();
+        outboxEvent.setId(UUID.randomUUID());
+        outboxEvent.setEventType(eventType.name());
+        outboxEvent.setPayload(writePayload(book, eventType));
+        outboxEvent.setCreatedAt(Instant.now());
+        outboxEventRepository.save(outboxEvent);
+    }
+
+    private String writePayload(Book book, EventType eventType) {
+        try {
+            return objectMapper.writeValueAsString(
+                    new BookEvent(book.getId(), book.getTitle(), book.getAuthor(), book.getPrice(), eventType));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Cannot serialize book event", e);
+        }
     }
 }

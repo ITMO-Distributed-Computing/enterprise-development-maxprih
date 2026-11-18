@@ -1,41 +1,98 @@
 server:
   port: 8082
+  shutdown: graceful
+  forward-headers-strategy: framework
 
 spring:
   application:
     name: cart-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
   datasource:
-    url: jdbc:postgresql://localhost:5455/bookstore_carts
-    username: bookstore
-    password: bookstore
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5455}/bookstore_carts?sslmode=disable
+    username: ${DB_USER:bookstore}
+    password: ${DB_PASSWORD:bookstore}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 1
+      connection-timeout: 3000
+      validation-timeout: 1000
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: validate
-    show-sql: true
-    properties:
-      hibernate:
-        format_sql: true
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
   rabbitmq:
-    host: localhost
-    port: 5672
-    username: bookstore
-    password: bookstore
+    host: ${RABBIT_HOST:localhost}
+    port: ${RABBIT_PORT:5672}
+    username: ${RABBIT_USER:bookstore}
+    password: ${RABBIT_PASSWORD:bookstore}
+    connection-timeout: 5s
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 4
+          initial-interval: 5s
+          multiplier: 2
+          max-interval: 20s
   data:
     redis:
-      host: localhost
-      port: 6380
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6380}
+      timeout: 500ms
+      connect-timeout: 500ms
   security:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: http://localhost:8180/realms/bookstore
+          issuer-uri: ${JWT_ISSUER_URI:http://localhost:8180/realms/bookstore}
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8180/realms/bookstore/protocol/openid-connect/certs}
+  cloud:
+    openfeign:
+      circuitbreaker:
+        enabled: true
+      client:
+        config:
+          book-service:
+            connectTimeout: 2000
+            readTimeout: 5000
 
-eureka:
-  client:
-    service-url:
-      defaultZone: http://localhost:8761/eureka
-  instance:
-    prefer-ip-address: true
+book-service:
+  url: ${BOOK_SERVICE_URL:http://localhost:8081}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      book-service:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+  timelimiter:
+    instances:
+      book-service:
+        timeoutDuration: 5s
+        cancelRunningFuture: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        readiness:
+          exclude: rabbit, redis
+  metrics:
+    tags:
+      application: ${spring.application.name}
