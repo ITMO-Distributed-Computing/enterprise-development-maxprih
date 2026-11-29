@@ -49,13 +49,14 @@ check_prereqs() {
   curl -sf "${BASE_URL}/api/books" >/dev/null
   curl -sf "${PROM_URL}/-/ready" >/dev/null
   local c_count
-  c_count="$(curl -sf "${PROM_URL}/api/v1/query?query=count(container_memory_working_set_bytes%7Bnamespace%3D%22bookstore%22%7D)" \
+  c_count="$(curl -sf --get "${PROM_URL}/api/v1/query" \
+    --data-urlencode 'query=count(last_over_time(container_memory_working_set_bytes{namespace="bookstore",container=~"nginx|api-gateway|book-service|cart-service|postgres|rabbitmq|redis|keycloak"}[30s]))' \
     | python3 -c 'import json,sys; r=json.load(sys.stdin)["data"]["result"]; print(int(float(r[0]["value"][1])) if r else 0)')"
   if [[ "$c_count" -lt 8 ]]; then
-    echo "Expected cAdvisor metrics for bookstore namespace, got count=${c_count}" >&2
+    echo "Expected cAdvisor metrics for bookstore components, got count=${c_count}" >&2
     exit 1
   fi
-  log "Prerequisites OK (cAdvisor bookstore series=${c_count})"
+  log "Prerequisites OK (cAdvisor bookstore component containers=${c_count})"
 }
 
 wait_stable() {
@@ -119,8 +120,8 @@ print(vus, max_vus, buyers)
   fi
   end_epoch="$(python3 -c 'import sys; print(f"{float(sys.argv[1]) + float(sys.argv[2]):.3f}")' "$start_epoch" "$dur_sec")"
 
-  # Wait briefly for final Prometheus cAdvisor scrape covering end_epoch
-  sleep 6
+  # Wait for a post-end_epoch cAdvisor housekeeping sample (~15s in k3s)
+  sleep 18
 
   python3 tests/lab3/prom_collect.py \
     --prom-url "$PROM_URL" \

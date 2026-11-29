@@ -154,7 +154,7 @@ def plot_availability(avail_rows: list[dict]) -> None:
     p_kreq = [float(r["k_req"]) for r in pause_rows]
     p_err = [float(r["error_rate_pct"]) for r in pause_rows]
     p_down = [float(r["t_down_s"]) for r in pause_rows]
-    p_theory = [float(r["k_theory_linear"]) for r in pause_rows]
+    p_est = [float(r["k_est_linear"]) for r in pause_rows]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5.4), dpi=180)
 
@@ -168,11 +168,11 @@ def plot_availability(avail_rows: list[dict]) -> None:
     ax1.plot(p_lam, p_kreq, marker="D", linewidth=1.8, linestyle="--", color="#ff7f0e", label="Pause (полный отказ): Kзапр")
     ax1.plot(
         p_lam,
-        p_theory,
+        p_est,
         linewidth=1.7,
         linestyle=":",
         color="#444444",
-        label=f"Теория pause: 1 − λ·MTTRср ({mttr_avg:.1f} с)",
+        label=f"Линейная модель pause: 1 − λ·MTTRср ({mttr_avg:.1f} с)",
     )
     style_axes(
         ax1,

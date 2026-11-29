@@ -116,7 +116,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(container_memory_working_set_bytes{namespace=\"bookstore\",container=~\"nginx|api-gateway|book-service|cart-service|postgres|rabbitmq|redis|keycloak\"}) by (container)",
+          "expr": "sum(last_over_time(container_memory_working_set_bytes{namespace=\"bookstore\",container=~\"nginx|api-gateway|book-service|cart-service|postgres|rabbitmq|redis|keycloak\"}[30s])) by (container)",
           "legendFormat": "{{container}}"
         }
       ]

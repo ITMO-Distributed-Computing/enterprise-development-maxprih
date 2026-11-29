@@ -23,11 +23,13 @@ EVENT_TIMEOUT="${EVENT_TIMEOUT:-120}"
 PAUSE_HOLD="${PAUSE_HOLD:-10}"
 ONLY_SERIES="${ONLY_SERIES:-all}"
 AGGREGATE_ONLY=0
+REPROCESS_EXISTING=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --series) ONLY_SERIES="$2"; shift 2 ;;
     --aggregate-only) AGGREGATE_ONLY=1; shift ;;
+    --reprocess-existing) REPROCESS_EXISTING=1; shift ;;
     *) echo "Unknown arg: $1" >&2; exit 1 ;;
   esac
 done
@@ -100,7 +102,6 @@ wait_cluster_clean() {
   kubectl -n "$NS" rollout status deploy/api-gateway --timeout=180s >/dev/null
   kubectl -n "$NS" rollout status deploy/nginx --timeout=120s >/dev/null
 
-  # Check Patroni leader + 3 running + >=1 sync_standby
   local ok=0
   for _ in $(seq 1 30); do
     local pjson
@@ -124,7 +125,6 @@ sys.exit(0 if leaders == 1 and running == 3 and sync >= 1 else 1)
     exit 1
   fi
 
-  # Check RabbitMQ 3 nodes and 3 quorum members
   local r_ok=0
   for _ in $(seq 1 20); do
     local members
@@ -142,7 +142,6 @@ sys.exit(0 if leaders == 1 and running == 3 and sync >= 1 else 1)
     exit 1
   fi
 
-  # Wait for outbox and queue to drain
   local d_ok=0
   for _ in $(seq 1 30); do
     local leader unpub queued dlq
@@ -176,6 +175,137 @@ if rem > 0:
 ' "$target_epoch"
 }
 
+postprocess_case() {
+  local series="$1" count="$2" dur_sec="$3" start_epoch="$4" k6_json="$5" log_file="$6" events_jsonl="$7" out_json="$8" k6_exit="$9" dlq_after="${10}"
+  python3 - "$series" "$count" "$dur_sec" "$start_epoch" "$k6_json" "$log_file" "$events_jsonl" "$out_json" "$k6_exit" "$dlq_after" <<'PY'
+import json, re, sys
+
+(
+    series, count_s, dur_s, start_s, k6_path, log_path, events_path, out_path, k6_exit_s, dlq_s
+) = sys.argv[1:11]
+count = int(count_s)
+dur_sec = int(dur_s)
+start_epoch = float(start_s)
+k6_exit = int(k6_exit_s)
+dlq_after = int(dlq_s)
+
+k6 = json.load(open(k6_path, encoding="utf-8"))
+metrics = k6.get("metrics", {})
+m_reqs = metrics.get("measure_reqs", {}).get("values", {})
+m_fail = metrics.get("measure_req_failed", {}).get("values", {})
+m_dur = metrics.get("measure_req_duration", {}).get("values", {})
+m_iter = metrics.get("measure_iterations", {}).get("values", {})
+probe_up_m = metrics.get("probe_up", {}).get("values", {})
+dropped = metrics.get("dropped_iterations", {}).get("values", {})
+data_err = metrics.get("data_errors", {}).get("values", {})
+ctrl = metrics.get("control_passed", {}).get("values", {})
+
+events = []
+with open(events_path, encoding="utf-8") as ef:
+    for line in ef:
+        line = line.strip()
+        if line:
+            events.append(json.loads(line))
+
+probe_by_iter = {}
+req_fails_by_sec = {}
+probe_re = re.compile(r"PROBE_TICK sec=(\d+) iter=(\d+) books=(\d+) cart=(\d+) up=([01])")
+fail_re = re.compile(r"REQ_FAIL sec=(\d+) status=(\d+)")
+with open(log_path, encoding="utf-8") as lf:
+    for line in lf:
+        pm = probe_re.search(line)
+        if pm:
+            it = int(pm.group(2))
+            if 0 <= it < dur_sec:
+                probe_by_iter[it] = {
+                    "sec": int(pm.group(1)),
+                    "iter": it,
+                    "books": int(pm.group(3)),
+                    "cart": int(pm.group(4)),
+                    "up": int(pm.group(5)),
+                }
+        fm = fail_re.search(line)
+        if fm:
+            s = int(fm.group(1))
+            req_fails_by_sec[s] = req_fails_by_sec.get(s, 0) + 1
+
+req_count = int(m_reqs.get("count", 0))
+failed_count = int(m_fail.get("passes", 0))
+failed_rate = float(m_fail.get("rate", 0.0))
+k_req = 1.0 - failed_rate
+avg_rps = req_count / dur_sec if dur_sec > 0 else 45.0
+sec_fail_threshold = max(2, int(round(avg_rps * 0.05)))
+
+# Evaluate strictly dur_sec (180) 1-second slots [0..dur_sec-1] aligned to slot 0 timestamp
+base_sec = probe_by_iter[0]["sec"] if 0 in probe_by_iter else int(round(start_epoch))
+t_total_s = dur_sec
+t_down_s = 0
+t_down_probe_only = 0
+for slot in range(dur_sec):
+    tick = probe_by_iter.get(slot)
+    sec_epoch = base_sec + slot
+    probe_bad = (tick is not None and tick["up"] == 0)
+    stream_bad = req_fails_by_sec.get(sec_epoch, 0) > sec_fail_threshold
+    if probe_bad:
+        t_down_probe_only += 1
+    if probe_bad or stream_bad:
+        t_down_s += 1
+
+t_up_s = t_total_s - t_down_s
+k_g = t_up_s / t_total_s if t_total_s > 0 else 0.0
+k_g_probe_only = (t_total_s - t_down_probe_only) / t_total_s if t_total_s > 0 else 0.0
+lambda_per_min = count / (dur_sec / 60.0)
+mtbf_s = (t_up_s / count) if count > 0 else None
+mttr_s = (t_down_s / count) if count > 0 else 0.0
+
+result = {
+    "series": series,
+    "fault_count": count,
+    "duration_sec": dur_sec,
+    "lambda_per_min": round(lambda_per_min, 4),
+    "measure_start_ts": start_epoch,
+    "k6_exit_code": k6_exit,
+    "dlq_after": dlq_after,
+    "fault_events": events,
+    "metrics": {
+        "req_count": req_count,
+        "failed_count": failed_count,
+        "error_rate_pct": round(failed_rate * 100.0, 4),
+        "k_req": round(k_req, 6),
+        "t_total_s": t_total_s,
+        "t_up_s": t_up_s,
+        "t_down_s": t_down_s,
+        "t_down_probe_only_s": t_down_probe_only,
+        "k_g": round(k_g, 6),
+        "k_g_probe_only": round(k_g_probe_only, 6),
+        "probe_up_k6_rate": round(float(probe_up_m.get("rate", 0.0)), 6),
+        "mtbf_s": round(mtbf_s, 2) if mtbf_s is not None else None,
+        "mttr_s": round(mttr_s, 2),
+        "sec_fail_threshold": sec_fail_threshold,
+        "iter_count": int(m_iter.get("count", 0)),
+        "dropped_iterations": int(dropped.get("count", 0)),
+        "data_errors": int(data_err.get("count", 0)),
+        "control_passed": bool(ctrl.get("rate", 0) == 1),
+        "latency_avg_ms": round(float(m_dur.get("avg", 0.0)), 3),
+        "latency_p50_ms": round(float(m_dur.get("p(50)", m_dur.get("med", 0.0))), 3),
+        "latency_p95_ms": round(float(m_dur.get("p(95)", 0.0)), 3),
+        "latency_p99_ms": round(float(m_dur.get("p(99)", 0.0)), 3),
+    },
+}
+
+with open(out_path, "w", encoding="utf-8") as fh:
+    json.dump(result, fh, indent=2, ensure_ascii=False)
+
+m = result["metrics"]
+print(
+    f"  -> {series} k={count} (lambda={result['lambda_per_min']:.2f}/min): "
+    f"reqs={m['req_count']}, fail={m['failed_count']} ({m['error_rate_pct']:.2f}%), "
+    f"K_req={m['k_req']:.4f}, T_down={m['t_down_s']}s/{m['t_total_s']}s, K_g={m['k_g']:.4f}, "
+    f"MTTR={m['mttr_s']:.1f}s, data_errors={m['data_errors']}, dropped={m['dropped_iterations']}, k6_exit={k6_exit}"
+)
+PY
+}
+
 run_case() {
   local series="$1"
   local count="$2"
@@ -204,7 +334,6 @@ run_case() {
     tests/load/run.sh >"$log_file" 2>&1 &
   CURRENT_K6_PID=$!
 
-  # Wait until k6 enters the 180s measurement window (after setup + warmup)
   local start_epoch=""
   for _ in $(seq 1 300); do
     if ! kill -0 "$CURRENT_K6_PID" 2>/dev/null; then
@@ -285,130 +414,28 @@ run_case() {
   dlq_after="$(kubectl -n "$NS" exec rabbitmq-0 -- rabbitmqctl list_queues name messages --quiet | awk '$1 == "cart.book.events.dlq" {print $2}' || echo 0)"
   dlq_after="${dlq_after:-0}"
 
-  python3 - "$series" "$count" "$DURATION_SEC" "$start_epoch" "$k6_json" "$log_file" "$events_jsonl" "$out_json" "$k6_exit" "$dlq_after" <<'PY'
-import json, re, sys
-
-(
-    series, count_s, dur_s, start_s, k6_path, log_path, events_path, out_path, k6_exit_s, dlq_s
-) = sys.argv[1:11]
-count = int(count_s)
-dur_sec = int(dur_s)
-start_epoch = float(start_s)
-k6_exit = int(k6_exit_s)
-dlq_after = int(dlq_s)
-
-k6 = json.load(open(k6_path, encoding="utf-8"))
-metrics = k6.get("metrics", {})
-m_reqs = metrics.get("measure_reqs", {}).get("values", {})
-m_fail = metrics.get("measure_req_failed", {}).get("values", {})
-m_dur = metrics.get("measure_req_duration", {}).get("values", {})
-m_iter = metrics.get("measure_iterations", {}).get("values", {})
-probe_up_m = metrics.get("probe_up", {}).get("values", {})
-dropped = metrics.get("dropped_iterations", {}).get("values", {})
-data_err = metrics.get("data_errors", {}).get("values", {})
-ctrl = metrics.get("control_passed", {}).get("values", {})
-
-events = []
-with open(events_path, encoding="utf-8") as ef:
-    for line in ef:
-        line = line.strip()
-        if line:
-            events.append(json.loads(line))
-
-probe_ticks = []
-req_fails_by_sec = {}
-probe_re = re.compile(r"PROBE_TICK sec=(\d+) iter=(\d+) books=(\d+) cart=(\d+) up=([01])")
-fail_re = re.compile(r"REQ_FAIL sec=(\d+) status=(\d+)")
-with open(log_path, encoding="utf-8") as lf:
-    for line in lf:
-        pm = probe_re.search(line)
-        if pm:
-            probe_ticks.append({
-                "sec": int(pm.group(1)),
-                "iter": int(pm.group(2)),
-                "books": int(pm.group(3)),
-                "cart": int(pm.group(4)),
-                "up": int(pm.group(5)),
-            })
-        fm = fail_re.search(line)
-        if fm:
-            s = int(fm.group(1))
-            req_fails_by_sec[s] = req_fails_by_sec.get(s, 0) + 1
-
-req_count = int(m_reqs.get("count", 0))
-failed_count = int(m_fail.get("passes", 0))
-failed_rate = float(m_fail.get("rate", 0.0))
-k_req = 1.0 - failed_rate
-avg_rps = req_count / dur_sec if dur_sec > 0 else 45.0
-sec_fail_threshold = max(2, int(round(avg_rps * 0.05)))
-
-# Evaluate each 1-second slot of the 180s window
-probe_ticks.sort(key=lambda x: x["iter"])
-t_total_s = len(probe_ticks) if probe_ticks else dur_sec
-t_down_s = 0
-t_down_probe_only = 0
-for tick in probe_ticks:
-    probe_bad = tick["up"] == 0
-    stream_bad = req_fails_by_sec.get(tick["sec"], 0) > sec_fail_threshold
-    if probe_bad:
-        t_down_probe_only += 1
-    if probe_bad or stream_bad:
-        t_down_s += 1
-
-t_up_s = t_total_s - t_down_s
-k_g = t_up_s / t_total_s if t_total_s > 0 else 0.0
-k_g_probe_only = (t_total_s - t_down_probe_only) / t_total_s if t_total_s > 0 else 0.0
-lambda_per_min = count / (dur_sec / 60.0)
-mtbf_s = (t_up_s / count) if count > 0 else None
-mttr_s = (t_down_s / count) if count > 0 else 0.0
-
-result = {
-    "series": series,
-    "fault_count": count,
-    "duration_sec": dur_sec,
-    "lambda_per_min": round(lambda_per_min, 4),
-    "measure_start_ts": start_epoch,
-    "k6_exit_code": k6_exit,
-    "dlq_after": dlq_after,
-    "fault_events": events,
-    "metrics": {
-        "req_count": req_count,
-        "failed_count": failed_count,
-        "error_rate_pct": round(failed_rate * 100.0, 4),
-        "k_req": round(k_req, 6),
-        "t_total_s": t_total_s,
-        "t_up_s": t_up_s,
-        "t_down_s": t_down_s,
-        "t_down_probe_only_s": t_down_probe_only,
-        "k_g": round(k_g, 6),
-        "k_g_probe_only": round(k_g_probe_only, 6),
-        "probe_up_k6_rate": round(float(probe_up_m.get("rate", 0.0)), 6),
-        "mtbf_s": round(mtbf_s, 2) if mtbf_s is not None else None,
-        "mttr_s": round(mttr_s, 2),
-        "sec_fail_threshold": sec_fail_threshold,
-        "iter_count": int(m_iter.get("count", 0)),
-        "dropped_iterations": int(dropped.get("count", 0)),
-        "data_errors": int(data_err.get("count", 0)),
-        "control_passed": bool(ctrl.get("rate", 0) == 1),
-        "latency_avg_ms": round(float(m_dur.get("avg", 0.0)), 3),
-        "latency_p50_ms": round(float(m_dur.get("p(50)", m_dur.get("med", 0.0))), 3),
-        "latency_p95_ms": round(float(m_dur.get("p(95)", 0.0)), 3),
-        "latency_p99_ms": round(float(m_dur.get("p(99)", 0.0)), 3),
-    },
+  postprocess_case "$series" "$count" "$DURATION_SEC" "$start_epoch" "$k6_json" "$log_file" "$events_jsonl" "$out_json" "$k6_exit" "$dlq_after"
+  sleep 10
 }
 
-with open(out_path, "w", encoding="utf-8") as fh:
-    json.dump(result, fh, indent=2, ensure_ascii=False)
-
-m = result["metrics"]
-print(
-    f"  -> {series} k={count} (lambda={result['lambda_per_min']:.2f}/min): "
-    f"reqs={m['req_count']}, fail={m['failed_count']} ({m['error_rate_pct']:.2f}%), "
-    f"K_req={m['k_req']:.4f}, T_down={m['t_down_s']}s/{m['t_total_s']}s, K_g={m['k_g']:.4f}, "
-    f"MTTR={m['mttr_s']:.1f}s, data_errors={m['data_errors']}, dropped={m['dropped_iterations']}"
-)
-PY
-  sleep 10
+reprocess_existing() {
+  for path in "${OUT_DIR}"/avail_*.json; do
+    local base
+    base="$(basename "$path")"
+    [[ "$base" == avail_k6_* ]] && continue
+    local series count dur start_epoch k6_exit dlq_after
+    read -r series count dur start_epoch k6_exit dlq_after < <(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+print(d["series"], d["fault_count"], d["duration_sec"], d["measure_start_ts"], d["k6_exit_code"], d["dlq_after"])
+' "$path")
+    local k6_json="${OUT_DIR}/avail_k6_${series}_k${count}.json"
+    local log_file="${OUT_DIR}/avail_${series}_k${count}.log"
+    local events_jsonl="${OUT_DIR}/avail_events_${series}_k${count}.jsonl"
+    if [[ -f "$k6_json" && -f "$log_file" && -f "$events_jsonl" ]]; then
+      postprocess_case "$series" "$count" "$dur" "$start_epoch" "$k6_json" "$log_file" "$events_jsonl" "$path" "$k6_exit" "$dlq_after"
+    fi
+  done
 }
 
 aggregate_csv() {
@@ -437,7 +464,6 @@ for series in ("restart", "pause"):
         if s == series and k > 0:
             series_items.append(d)
 
-    # Mean observed MTTR across all fault runs of the series: MTTR_avg = sum(T_down) / sum(k)
     total_down = sum(float(it["metrics"]["t_down_s"]) for it in series_items if int(it["fault_count"]) > 0)
     total_k = sum(int(it["fault_count"]) for it in series_items if int(it["fault_count"]) > 0)
     mttr_avg = (total_down / total_k) if total_k > 0 else 0.0
@@ -446,8 +472,7 @@ for series in ("restart", "pause"):
         m = item["metrics"]
         lam_min = float(item["lambda_per_min"])
         lam_sec = lam_min / 60.0
-        k_theory_linear = max(0.0, 1.0 - lam_sec * mttr_avg)
-        k_theory_ratio = (1.0 / (1.0 + lam_sec * mttr_avg)) if mttr_avg > 0 else 1.0
+        k_est_linear = max(0.0, 1.0 - lam_sec * mttr_avg)
         rows.append({
             "series": series,
             "fault_count": item["fault_count"],
@@ -464,8 +489,7 @@ for series in ("restart", "pause"):
             "k_g_probe_only": m["k_g_probe_only"],
             "mtbf_s": m["mtbf_s"] if m["mtbf_s"] is not None else "",
             "mttr_s": m["mttr_s"],
-            "k_theory_linear": round(k_theory_linear, 6),
-            "k_theory_ratio": round(k_theory_ratio, 6),
+            "k_est_linear": round(k_est_linear, 6),
             "data_errors": m["data_errors"],
             "dropped_iterations": m["dropped_iterations"],
             "dlq_after": item["dlq_after"],
@@ -486,6 +510,12 @@ with open(csv_path, "w", newline="", encoding="utf-8") as fh:
 print(f"Wrote {len(rows)} rows to {csv_path}")
 PY
 }
+
+if [[ "$REPROCESS_EXISTING" == "1" ]]; then
+  reprocess_existing
+  aggregate_csv
+  exit 0
+fi
 
 if [[ "$AGGREGATE_ONLY" == "1" ]]; then
   aggregate_csv

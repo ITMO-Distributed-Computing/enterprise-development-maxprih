@@ -1,2 +1,2 @@
-{"index":1,"offset_s":15,"action":"pause","target":"book-service","scale_ts":1795960799.429,"zero_ts":1795960810.225,"restore_ts":1795960820.269,"ready_ts":1795960826.959}
-{"index":2,"offset_s":95,"action":"pause","target":"book-service","scale_ts":1795960879.429,"zero_ts":1795960890.055,"restore_ts":1795960900.097,"ready_ts":1795960907.116}
+{"index":1,"offset_s":15,"action":"pause","target":"book-service","scale_ts":1795964317.580,"zero_ts":1795964329.073,"restore_ts":1795964339.100,"ready_ts":1795964346.144}
+{"index":2,"offset_s":95,"action":"pause","target":"book-service","scale_ts":1795964397.581,"zero_ts":1795964408.514,"restore_ts":1795964418.564,"ready_ts":1795964424.269}

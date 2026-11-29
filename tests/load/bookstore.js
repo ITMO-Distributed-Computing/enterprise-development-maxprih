@@ -153,6 +153,7 @@ export function setup() {
     throw new Error('MIX must sum to 100');
   }
   const runId = Date.now().toString(36);
+  const tokensMintedAt = Date.now();
   const adminApi = keycloakAdminToken();
   const users = createBuyersBatch(adminApi, runId, BUYERS);
   const race = createBuyer(keycloakAdminToken(), `load-${runId}-race`);
@@ -170,6 +171,7 @@ export function setup() {
     control,
     probe,
     books,
+    tokensMintedAt,
     setupEndMs: Date.now(),
   };
 }
@@ -177,7 +179,7 @@ export function setup() {
 export default function (data) {
   currentSetupEndMs = data.setupEndMs || currentSetupEndMs;
   if (inMeasureWindow()) {
-    if (!loggedMeasureStart) {
+    if (!loggedMeasureStart && exec.vu.idInTest <= 5) {
       loggedMeasureStart = true;
       console.log(`MEASURE_START_EPOCH=${(Date.now() / 1000).toFixed(3)}`);
     }
@@ -203,7 +205,12 @@ export default function (data) {
 }
 
 export function probeTick(data) {
-  if (exec.scenario.iterationInTest === 0) {
+  const iter = exec.scenario.iterationInTest;
+  if (iter >= DURATION_SEC) {
+    return;
+  }
+  const tickSec = Math.floor(Date.now() / 1000);
+  if (iter === 0) {
     console.log(`PROBE_START_EPOCH=${(Date.now() / 1000).toFixed(3)}`);
   }
   const token = freshProbeToken(data);
@@ -225,7 +232,7 @@ export function probeTick(data) {
     probeDownSeconds.add(1);
   }
   console.log(
-    `PROBE_TICK sec=${Math.floor(Date.now() / 1000)} iter=${exec.scenario.iterationInTest} books=${booksRes.status} cart=${cartRes.status} up=${ok ? 1 : 0}`,
+    `PROBE_TICK sec=${tickSec} iter=${iter} books=${booksRes.status} cart=${cartRes.status} up=${ok ? 1 : 0}`,
   );
 }
 
@@ -304,7 +311,7 @@ function stateFor(data) {
   const id = exec.vu.idInTest;
   if (!vuState[id]) {
     const user = data.users[(id - 1) % data.users.length];
-    vuState[id] = { user, token: user.token, tokenAt: Date.now(), dirty: false };
+    vuState[id] = { user, token: user.token, tokenAt: data.tokensMintedAt || Date.now(), dirty: false };
   }
   return vuState[id];
 }
@@ -324,7 +331,7 @@ function freshToken(state) {
 
 function freshProbeToken(data) {
   if (!probeState) {
-    probeState = { token: data.probe.token, tokenAt: Date.now() };
+    probeState = { token: data.probe.token, tokenAt: data.tokensMintedAt || Date.now() };
   }
   if (!probeState.token || Date.now() - probeState.tokenAt > 4 * 60 * 1000) {
     try {
@@ -518,7 +525,13 @@ function adminFlow(data, state, buyerTokenValue) {
   if (!priceSeen) {
     dataErrors.add(1);
   }
-  deleteBook(admin, bookId);
+  const deleted = deleteBook(admin, bookId);
+  if (!accepted(deleted, [204])) {
+    if (deleted.status !== 0 && deleted.status < 500 && deleted.status !== 404) {
+      dataErrors.add(1);
+    }
+    return;
+  }
   const removed = pollCart(buyerTokenValue, (items) => !items.some((entry) => entry.bookId === bookId));
   if (!removed) {
     dataErrors.add(1);

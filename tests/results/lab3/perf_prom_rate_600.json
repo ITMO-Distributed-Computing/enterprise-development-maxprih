@@ -1,13 +1,14 @@
 {
   "prometheus_url": "http://localhost:9090",
   "label_mode": "container",
+  "cpu_method": "linear_counter_interpolation",
   "start_ts": 1795959166.2,
   "end_ts": 1795959226.2,
   "window_sec": 60,
   "step_sec": 5,
   "components": {
     "nginx": {
-      "cpu_avg_cores": 0.39439,
+      "cpu_avg_cores": 0.48253,
       "cpu_max_cores": 0.51984,
       "cpu_samples": 13,
       "ram_avg_mib": 19.07,
@@ -15,65 +16,65 @@
       "ram_samples": 13
     },
     "api-gateway": {
-      "cpu_avg_cores": 1.00369,
-      "cpu_max_cores": 1.16336,
+      "cpu_avg_cores": 0.9657,
+      "cpu_max_cores": 1.09594,
       "cpu_samples": 13,
       "ram_avg_mib": 848.67,
       "ram_max_mib": 850.32,
       "ram_samples": 13
     },
     "book-service": {
-      "cpu_avg_cores": 2.10924,
-      "cpu_max_cores": 2.2965,
+      "cpu_avg_cores": 2.01276,
+      "cpu_max_cores": 2.24749,
       "cpu_samples": 13,
       "ram_avg_mib": 1239.8,
       "ram_max_mib": 1254.41,
       "ram_samples": 13
     },
     "cart-service": {
-      "cpu_avg_cores": 1.94042,
-      "cpu_max_cores": 1.97148,
+      "cpu_avg_cores": 1.89862,
+      "cpu_max_cores": 1.91277,
       "cpu_samples": 13,
       "ram_avg_mib": 1385.75,
       "ram_max_mib": 1399.55,
       "ram_samples": 13
     },
     "postgres": {
-      "cpu_avg_cores": 1.13011,
-      "cpu_max_cores": 1.2118,
+      "cpu_avg_cores": 1.0999,
+      "cpu_max_cores": 1.19659,
       "cpu_samples": 13,
       "ram_avg_mib": 542.53,
       "ram_max_mib": 550.99,
       "ram_samples": 13
     },
     "rabbitmq": {
-      "cpu_avg_cores": 1.22208,
-      "cpu_max_cores": 1.41561,
+      "cpu_avg_cores": 1.29172,
+      "cpu_max_cores": 1.36334,
       "cpu_samples": 13,
       "ram_avg_mib": 495.06,
       "ram_max_mib": 871.46,
       "ram_samples": 13
     },
     "redis": {
-      "cpu_avg_cores": 0.03653,
-      "cpu_max_cores": 0.05858,
+      "cpu_avg_cores": 0.05635,
+      "cpu_max_cores": 0.05772,
       "cpu_samples": 13,
       "ram_avg_mib": 10.22,
       "ram_max_mib": 10.23,
       "ram_samples": 13
     },
     "keycloak": {
-      "cpu_avg_cores": 0.53527,
+      "cpu_avg_cores": 0.68193,
       "cpu_max_cores": 1.629,
-      "cpu_samples": 12,
+      "cpu_samples": 13,
       "ram_avg_mib": 865.04,
       "ram_max_mib": 889.11,
       "ram_samples": 13
     }
   },
   "total": {
-    "cpu_avg_cores": 8.37173,
-    "cpu_max_cores": 8.75334,
+    "cpu_avg_cores": 8.48951,
+    "cpu_max_cores": 8.78294,
     "ram_avg_mib": 5406.14,
     "ram_max_mib": 5807.33
   }
