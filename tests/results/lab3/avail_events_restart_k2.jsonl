@@ -1,0 +1,2 @@
+{"index":1,"offset_s":20,"inject_ts":1795959935.786,"action":"restart","target":"book-service","pod":"book-service-68dd575c8f-hpv9h"}
+{"index":2,"offset_s":95,"inject_ts":1795960011.027,"action":"restart","target":"cart-service","pod":"cart-service-576b49d944-89qr9"}

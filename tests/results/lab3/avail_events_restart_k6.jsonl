@@ -1,0 +1,6 @@
+{"index":1,"offset_s":8,"inject_ts":1795960349.233,"action":"restart","target":"book-service","pod":"book-service-68dd575c8f-8m5pf"}
+{"index":2,"offset_s":33,"inject_ts":1795960374.203,"action":"restart","target":"cart-service","pod":"cart-service-576b49d944-jk55k"}
+{"index":3,"offset_s":58,"inject_ts":1795960399.233,"action":"restart","target":"gateway","pod":"api-gateway-7676b7474d-8rx4q"}
+{"index":4,"offset_s":83,"inject_ts":1795960424.398,"action":"restart","target":"postgres-primary","pod":"postgres-1"}
+{"index":5,"offset_s":108,"inject_ts":1795960449.519,"action":"restart","target":"book-service","pod":"book-service-68dd575c8f-5z9k9"}
+{"index":6,"offset_s":133,"inject_ts":1795960474.226,"action":"restart","target":"cart-service","pod":"cart-service-576b49d944-8v4pk"}

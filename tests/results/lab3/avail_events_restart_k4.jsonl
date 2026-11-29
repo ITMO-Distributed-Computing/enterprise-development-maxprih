@@ -1,0 +1,4 @@
+{"index":1,"offset_s":12,"inject_ts":1795960140.739,"action":"restart","target":"book-service","pod":"book-service-68dd575c8f-gkf9h"}
+{"index":2,"offset_s":50,"inject_ts":1795960178.659,"action":"restart","target":"cart-service","pod":"cart-service-576b49d944-g6p2s"}
+{"index":3,"offset_s":88,"inject_ts":1795960216.633,"action":"restart","target":"gateway","pod":"api-gateway-7676b7474d-qjwfq"}
+{"index":4,"offset_s":126,"inject_ts":1795960255.096,"action":"restart","target":"postgres-primary","pod":"postgres-0"}

@@ -1,0 +1,83 @@
+{
+  "series": "restart",
+  "fault_count": 6,
+  "duration_sec": 180,
+  "lambda_per_min": 2.0,
+  "measure_start_ts": 1795960341.047,
+  "k6_exit_code": 0,
+  "dlq_after": 0,
+  "fault_events": [
+    {
+      "index": 1,
+      "offset_s": 8,
+      "inject_ts": 1795960349.233,
+      "action": "restart",
+      "target": "book-service",
+      "pod": "book-service-68dd575c8f-8m5pf"
+    },
+    {
+      "index": 2,
+      "offset_s": 33,
+      "inject_ts": 1795960374.203,
+      "action": "restart",
+      "target": "cart-service",
+      "pod": "cart-service-576b49d944-jk55k"
+    },
+    {
+      "index": 3,
+      "offset_s": 58,
+      "inject_ts": 1795960399.233,
+      "action": "restart",
+      "target": "gateway",
+      "pod": "api-gateway-7676b7474d-8rx4q"
+    },
+    {
+      "index": 4,
+      "offset_s": 83,
+      "inject_ts": 1795960424.398,
+      "action": "restart",
+      "target": "postgres-primary",
+      "pod": "postgres-1"
+    },
+    {
+      "index": 5,
+      "offset_s": 108,
+      "inject_ts": 1795960449.519,
+      "action": "restart",
+      "target": "book-service",
+      "pod": "book-service-68dd575c8f-5z9k9"
+    },
+    {
+      "index": 6,
+      "offset_s": 133,
+      "inject_ts": 1795960474.226,
+      "action": "restart",
+      "target": "cart-service",
+      "pod": "cart-service-576b49d944-8v4pk"
+    }
+  ],
+  "metrics": {
+    "req_count": 8106,
+    "failed_count": 16,
+    "error_rate_pct": 0.1974,
+    "k_req": 0.998026,
+    "t_total_s": 181,
+    "t_up_s": 181,
+    "t_down_s": 0,
+    "t_down_probe_only_s": 0,
+    "k_g": 1.0,
+    "k_g_probe_only": 1.0,
+    "probe_up_k6_rate": 1.0,
+    "mtbf_s": 30.17,
+    "mttr_s": 0.0,
+    "sec_fail_threshold": 2,
+    "iter_count": 2700,
+    "dropped_iterations": 0,
+    "data_errors": 0,
+    "control_passed": true,
+    "latency_avg_ms": 9.331,
+    "latency_p50_ms": 4.992,
+    "latency_p95_ms": 14.372,
+    "latency_p99_ms": 31.914
+  }
+}

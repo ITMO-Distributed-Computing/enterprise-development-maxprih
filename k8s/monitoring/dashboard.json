@@ -90,6 +90,36 @@
           "legendFormat": "{{name}}"
         }
       ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "CPU usage by component",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "cores" } },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"bookstore\",container=~\"nginx|api-gateway|book-service|cart-service|postgres|rabbitmq|redis|keycloak\"}[45s])) by (container)",
+          "legendFormat": "{{container}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Memory working set by component",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "bytes" } },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(container_memory_working_set_bytes{namespace=\"bookstore\",container=~\"nginx|api-gateway|book-service|cart-service|postgres|rabbitmq|redis|keycloak\"}) by (container)",
+          "legendFormat": "{{container}}"
+        }
+      ]
     }
   ]
 }

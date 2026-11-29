@@ -1,0 +1,80 @@
+{
+  "prometheus_url": "http://localhost:9090",
+  "label_mode": "container",
+  "start_ts": 1795958936.598,
+  "end_ts": 1795958996.598,
+  "window_sec": 60,
+  "step_sec": 5,
+  "components": {
+    "nginx": {
+      "cpu_avg_cores": 0.20175,
+      "cpu_max_cores": 0.21457,
+      "cpu_samples": 13,
+      "ram_avg_mib": 15.4,
+      "ram_max_mib": 16.66,
+      "ram_samples": 13
+    },
+    "api-gateway": {
+      "cpu_avg_cores": 0.51388,
+      "cpu_max_cores": 0.61644,
+      "cpu_samples": 13,
+      "ram_avg_mib": 846.81,
+      "ram_max_mib": 847.12,
+      "ram_samples": 13
+    },
+    "book-service": {
+      "cpu_avg_cores": 0.56625,
+      "cpu_max_cores": 0.57784,
+      "cpu_samples": 13,
+      "ram_avg_mib": 1225.78,
+      "ram_max_mib": 1227.6,
+      "ram_samples": 13
+    },
+    "cart-service": {
+      "cpu_avg_cores": 0.77729,
+      "cpu_max_cores": 0.85375,
+      "cpu_samples": 13,
+      "ram_avg_mib": 1351.12,
+      "ram_max_mib": 1353.61,
+      "ram_samples": 13
+    },
+    "postgres": {
+      "cpu_avg_cores": 0.53453,
+      "cpu_max_cores": 0.5492,
+      "cpu_samples": 13,
+      "ram_avg_mib": 508.87,
+      "ram_max_mib": 511.59,
+      "ram_samples": 13
+    },
+    "rabbitmq": {
+      "cpu_avg_cores": 0.67266,
+      "cpu_max_cores": 0.74343,
+      "cpu_samples": 13,
+      "ram_avg_mib": 430.07,
+      "ram_max_mib": 511.37,
+      "ram_samples": 13
+    },
+    "redis": {
+      "cpu_avg_cores": 0.02946,
+      "cpu_max_cores": 0.03017,
+      "cpu_samples": 13,
+      "ram_avg_mib": 10.2,
+      "ram_max_mib": 10.2,
+      "ram_samples": 13
+    },
+    "keycloak": {
+      "cpu_avg_cores": 0.36417,
+      "cpu_max_cores": 0.4138,
+      "cpu_samples": 13,
+      "ram_avg_mib": 799.68,
+      "ram_max_mib": 879.65,
+      "ram_samples": 13
+    }
+  },
+  "total": {
+    "cpu_avg_cores": 3.65999,
+    "cpu_max_cores": 3.65999,
+    "ram_avg_mib": 5187.93,
+    "ram_max_mib": 5309.58
+  }
+}

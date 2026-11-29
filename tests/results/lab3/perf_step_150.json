@@ -1,0 +1,108 @@
+{
+  "rate_scenarios_s": 150,
+  "warmup": "20s",
+  "duration_sec": 60.0,
+  "vus": 75,
+  "max_vus": 165,
+  "k6_exit_code": 0,
+  "measure_start_ts": 1795958824.19,
+  "measure_end_ts": 1795958884.19,
+  "k6": {
+    "req_count": 27894,
+    "actual_rps": 464.9,
+    "ok_rps": 464.867,
+    "iter_count": 9000,
+    "iter_rate_s": 150.0,
+    "failed_count": 2,
+    "failed_rate_pct": 0.0072,
+    "dropped_iterations": 0,
+    "data_errors": 0,
+    "control_passed": true,
+    "latency_avg_ms": 2.897,
+    "latency_p50_ms": 2.315,
+    "latency_p90_ms": 4.245,
+    "latency_p95_ms": 5.383,
+    "latency_p99_ms": 20.086,
+    "latency_max_ms": 49.528
+  },
+  "prometheus": {
+    "prometheus_url": "http://localhost:9090",
+    "label_mode": "container",
+    "start_ts": 1795958824.19,
+    "end_ts": 1795958884.19,
+    "window_sec": 60,
+    "step_sec": 5,
+    "components": {
+      "nginx": {
+        "cpu_avg_cores": 0.09426,
+        "cpu_max_cores": 0.09865,
+        "cpu_samples": 13,
+        "ram_avg_mib": 14.39,
+        "ram_max_mib": 15.17,
+        "ram_samples": 13
+      },
+      "api-gateway": {
+        "cpu_avg_cores": 0.23241,
+        "cpu_max_cores": 0.32589,
+        "cpu_samples": 13,
+        "ram_avg_mib": 846.65,
+        "ram_max_mib": 846.99,
+        "ram_samples": 13
+      },
+      "book-service": {
+        "cpu_avg_cores": 0.25415,
+        "cpu_max_cores": 0.28093,
+        "cpu_samples": 13,
+        "ram_avg_mib": 1226.57,
+        "ram_max_mib": 1226.76,
+        "ram_samples": 13
+      },
+      "cart-service": {
+        "cpu_avg_cores": 0.32915,
+        "cpu_max_cores": 0.38276,
+        "cpu_samples": 13,
+        "ram_avg_mib": 1347.75,
+        "ram_max_mib": 1348.35,
+        "ram_samples": 13
+      },
+      "postgres": {
+        "cpu_avg_cores": 0.21621,
+        "cpu_max_cores": 0.24769,
+        "cpu_samples": 13,
+        "ram_avg_mib": 496.43,
+        "ram_max_mib": 497.68,
+        "ram_samples": 13
+      },
+      "rabbitmq": {
+        "cpu_avg_cores": 0.49532,
+        "cpu_max_cores": 0.65026,
+        "cpu_samples": 13,
+        "ram_avg_mib": 429.81,
+        "ram_max_mib": 547.2,
+        "ram_samples": 13
+      },
+      "redis": {
+        "cpu_avg_cores": 0.01534,
+        "cpu_max_cores": 0.01542,
+        "cpu_samples": 13,
+        "ram_avg_mib": 10.14,
+        "ram_max_mib": 10.18,
+        "ram_samples": 13
+      },
+      "keycloak": {
+        "cpu_avg_cores": 0.17652,
+        "cpu_max_cores": 0.60556,
+        "cpu_samples": 13,
+        "ram_avg_mib": 801.41,
+        "ram_max_mib": 958.04,
+        "ram_samples": 13
+      }
+    },
+    "total": {
+      "cpu_avg_cores": 1.81336,
+      "cpu_max_cores": 2.18124,
+      "ram_avg_mib": 5173.15,
+      "ram_max_mib": 5445.06
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "series": "pause",
+  "fault_count": 1,
+  "duration_sec": 180,
+  "lambda_per_min": 0.3333,
+  "measure_start_ts": 1795960554.049,
+  "k6_exit_code": 99,
+  "dlq_after": 0,
+  "fault_events": [
+    {
+      "index": 1,
+      "offset_s": 30,
+      "action": "pause",
+      "target": "book-service",
+      "scale_ts": 1795960584.081,
+      "zero_ts": 1795960595.478,
+      "restore_ts": 1795960605.508,
+      "ready_ts": 1795960611.524
+    }
+  ],
+  "metrics": {
+    "req_count": 7863,
+    "failed_count": 399,
+    "error_rate_pct": 5.0744,
+    "k_req": 0.949256,
+    "t_total_s": 181,
+    "t_up_s": 145,
+    "t_down_s": 36,
+    "t_down_probe_only_s": 34,
+    "k_g": 0.801105,
+    "k_g_probe_only": 0.812155,
+    "probe_up_k6_rate": 0.812155,
+    "mtbf_s": 145.0,
+    "mttr_s": 36.0,
+    "sec_fail_threshold": 2,
+    "iter_count": 2700,
+    "dropped_iterations": 0,
+    "data_errors": 1,
+    "control_passed": true,
+    "latency_avg_ms": 8.837,
+    "latency_p50_ms": 4.646,
+    "latency_p95_ms": 12.149,
+    "latency_p99_ms": 29.984
+  }
+}

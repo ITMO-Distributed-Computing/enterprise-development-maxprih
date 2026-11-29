@@ -25,5 +25,7 @@ out/
 .env
 
 # Load and fault runs
-tests/results/
+tests/results/*
+!tests/results/lab3/
+tests/results/lab3/*.log
 tests/faults/.state

@@ -1,0 +1,67 @@
+{
+  "series": "restart",
+  "fault_count": 4,
+  "duration_sec": 180,
+  "lambda_per_min": 1.3333,
+  "measure_start_ts": 1795960128.457,
+  "k6_exit_code": 0,
+  "dlq_after": 0,
+  "fault_events": [
+    {
+      "index": 1,
+      "offset_s": 12,
+      "inject_ts": 1795960140.739,
+      "action": "restart",
+      "target": "book-service",
+      "pod": "book-service-68dd575c8f-gkf9h"
+    },
+    {
+      "index": 2,
+      "offset_s": 50,
+      "inject_ts": 1795960178.659,
+      "action": "restart",
+      "target": "cart-service",
+      "pod": "cart-service-576b49d944-g6p2s"
+    },
+    {
+      "index": 3,
+      "offset_s": 88,
+      "inject_ts": 1795960216.633,
+      "action": "restart",
+      "target": "gateway",
+      "pod": "api-gateway-7676b7474d-qjwfq"
+    },
+    {
+      "index": 4,
+      "offset_s": 126,
+      "inject_ts": 1795960255.096,
+      "action": "restart",
+      "target": "postgres-primary",
+      "pod": "postgres-0"
+    }
+  ],
+  "metrics": {
+    "req_count": 8276,
+    "failed_count": 18,
+    "error_rate_pct": 0.2175,
+    "k_req": 0.997825,
+    "t_total_s": 181,
+    "t_up_s": 181,
+    "t_down_s": 0,
+    "t_down_probe_only_s": 0,
+    "k_g": 1.0,
+    "k_g_probe_only": 1.0,
+    "probe_up_k6_rate": 1.0,
+    "mtbf_s": 45.25,
+    "mttr_s": 0.0,
+    "sec_fail_threshold": 2,
+    "iter_count": 2700,
+    "dropped_iterations": 0,
+    "data_errors": 0,
+    "control_passed": true,
+    "latency_avg_ms": 8.622,
+    "latency_p50_ms": 4.639,
+    "latency_p95_ms": 12.529,
+    "latency_p99_ms": 27.942
+  }
+}
